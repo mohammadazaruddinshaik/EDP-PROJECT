@@ -1,0 +1,2088 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>NEXUS v4.0 · VR Financial Command Center</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:100%;height:100%;overflow:hidden;background:#000;font-family:'Courier New',monospace}
+canvas{display:block}
+
+/* ─── SETUP MODAL ─── */
+#setup-overlay{
+  position:fixed;inset:0;z-index:200;
+  display:flex;align-items:center;justify-content:center;
+  background:radial-gradient(ellipse at 25% 40%,#000d24 0%,#00050f 55%,#000 100%);
+  transition:opacity .8s ease;
+}
+#setup-overlay::before{
+  content:'';position:absolute;inset:0;
+  background:repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(0,160,255,.008) 2px,rgba(0,160,255,.008) 3px);
+  pointer-events:none
+}
+#setup-box{
+  width:560px;max-width:96vw;position:relative;
+  padding:44px 40px 36px;
+  border:1px solid rgba(0,180,255,.2);
+  background:rgba(0,4,16,.98);
+  border-radius:3px;
+  animation:boxIn .6s cubic-bezier(.16,1,.3,1) forwards;
+}
+@keyframes boxIn{from{opacity:0;transform:translateY(20px) scale(.97)}to{opacity:1;transform:none}}
+#setup-box::before{content:'';position:absolute;top:-1px;left:20%;right:20%;height:1px;background:linear-gradient(90deg,transparent,#00c8ff,transparent)}
+#setup-box::after{content:'';position:absolute;bottom:-1px;left:30%;right:30%;height:1px;background:linear-gradient(90deg,transparent,rgba(0,255,150,.5),transparent)}
+.s-corner{position:absolute;width:14px;height:14px;border-color:#00ffaa}
+.s-tl{top:6px;left:6px;border-top:1.5px solid;border-left:1.5px solid}
+.s-tr{top:6px;right:6px;border-top:1.5px solid;border-right:1.5px solid}
+.s-bl{bottom:6px;left:6px;border-bottom:1.5px solid;border-left:1.5px solid}
+.s-br{bottom:6px;right:6px;border-bottom:1.5px solid;border-right:1.5px solid}
+.s-logo{font-size:9px;letter-spacing:7px;color:rgba(0,180,255,.3);margin-bottom:10px;text-transform:uppercase}
+.s-title{font-size:26px;letter-spacing:5px;color:#00c8ff;margin-bottom:4px;font-weight:700;text-shadow:0 0 40px rgba(0,200,255,.4)}
+.s-title em{color:#ff3d6b;font-style:normal}
+.s-sub{font-size:9px;color:rgba(80,140,210,.4);letter-spacing:2.5px;margin-bottom:28px;line-height:2}
+.f-lbl{display:block;font-size:7.5px;letter-spacing:3px;color:rgba(0,180,255,.4);margin-bottom:6px}
+.f-wrap{margin-bottom:14px}
+.f-input,.f-sel{
+  width:100%;background:rgba(0,8,24,.95);
+  border:1px solid rgba(0,120,220,.2);color:#cde;
+  font-size:11px;padding:10px 13px;border-radius:2px;
+  outline:none;font-family:'Courier New',monospace;
+  transition:border-color .2s,box-shadow .2s;
+  -webkit-appearance:none;appearance:none
+}
+.f-input:focus,.f-sel:focus{border-color:rgba(0,200,255,.45);box-shadow:0 0 20px rgba(0,200,255,.06)}
+.f-input.error{border-color:rgba(255,60,80,.6);box-shadow:0 0 14px rgba(255,60,80,.1)}
+.f-sel option{background:#000c20}
+
+/* Error message */
+#form-error{
+  font-size:8.5px;letter-spacing:2px;color:#ff4466;
+  background:rgba(255,40,60,.08);border:1px solid rgba(255,40,60,.2);
+  padding:7px 11px;border-radius:2px;margin-bottom:12px;
+  display:none;line-height:1.8;
+}
+
+.launch{
+  width:100%;padding:14px;font-size:9.5px;letter-spacing:5px;
+  font-family:'Courier New',monospace;background:transparent;
+  border:1px solid rgba(0,200,255,.35);color:#00c8ff;cursor:pointer;
+  border-radius:2px;position:relative;overflow:hidden;
+  transition:all .25s;margin-top:10px;
+  display:flex;align-items:center;justify-content:center;gap:12px;
+}
+.launch::before{content:'';position:absolute;inset:0;background:linear-gradient(135deg,rgba(0,180,255,.09),transparent);opacity:0;transition:opacity .25s}
+.launch:hover:not(:disabled){border-color:rgba(0,220,255,.7);box-shadow:0 0 30px rgba(0,200,255,.18),inset 0 0 20px rgba(0,200,255,.04);transform:translateY(-1px)}
+.launch:hover:not(:disabled)::before{opacity:1}
+.launch:disabled{opacity:.5;cursor:not-allowed}
+.launch .spinner{
+  width:14px;height:14px;border:1.5px solid rgba(0,200,255,.3);
+  border-top-color:#00c8ff;border-radius:50%;
+  animation:spin .7s linear infinite;display:none;flex-shrink:0;
+}
+.launch.loading .spinner{display:block}
+.launch.loading .btn-text{opacity:.7}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+.key-ok{font-size:7.5px;color:#00ffaa;padding:6px 9px;background:rgba(0,255,170,.05);border:1px solid rgba(0,255,170,.15);border-radius:2px;margin-bottom:12px;display:none}
+.s-notes{font-size:7.5px;color:rgba(60,100,160,.35);line-height:2.1;margin-top:14px;padding-top:12px;border-top:1px solid rgba(0,80,180,.1)}
+
+/* ─── LOADING ─── */
+#loading{position:fixed;inset:0;z-index:190;background:#000;display:none;align-items:center;justify-content:center;flex-direction:column;gap:20px}
+.ld-logo{font-size:28px;letter-spacing:8px;color:#00c8ff;font-weight:700;text-shadow:0 0 40px rgba(0,200,255,.5);animation:pulse 1.5s ease-in-out infinite}
+@keyframes pulse{0%,100%{opacity:.7}50%{opacity:1}}
+.ld-bar-wrap{width:320px;height:1.5px;background:rgba(0,80,180,.2);border-radius:2px;overflow:hidden}
+.ld-bar{height:100%;background:linear-gradient(90deg,#00c8ff,#00ffaa);transition:width .4s cubic-bezier(.4,0,.2,1);width:0%}
+.ld-txt{font-size:8px;letter-spacing:3px;color:rgba(0,160,255,.45)}
+.ld-step{font-size:7px;letter-spacing:2px;color:rgba(0,120,200,.3)}
+
+/* ─── VR BUTTON ─── */
+#vr-wrap{position:fixed;bottom:20px;right:20px;z-index:60}
+
+/* ─── CONTROLS HINT ─── */
+#controls{
+  position:fixed;bottom:16px;left:16px;
+  font-size:7px;color:rgba(40,80,140,.4);line-height:2.2;
+  letter-spacing:.6px;pointer-events:none;
+  background:rgba(0,3,12,.5);padding:8px 11px;
+  border:1px solid rgba(0,60,140,.1);border-radius:2px
+}
+
+/* ─── 3D TRADE CONFIRMATION TOAST ─── */
+#trade-toast{
+  position:fixed;top:50%;left:50%;transform:translate(-50%,-50%) scale(0);
+  background:rgba(0,10,30,.97);border:1.5px solid rgba(0,255,170,.5);
+  padding:22px 36px;border-radius:3px;text-align:center;
+  font-family:'Courier New',monospace;z-index:300;
+  transition:transform .25s cubic-bezier(.16,1,.3,1),opacity .25s;
+  opacity:0;pointer-events:none;
+  box-shadow:0 0 60px rgba(0,255,170,.15);
+}
+#trade-toast.show{transform:translate(-50%,-50%) scale(1);opacity:1}
+#trade-toast.error{border-color:rgba(255,60,80,.6);box-shadow:0 0 60px rgba(255,60,80,.15)}
+#trade-toast .toast-icon{font-size:28px;margin-bottom:8px}
+#trade-toast .toast-title{font-size:10px;letter-spacing:4px;color:#00ffaa;margin-bottom:6px}
+#trade-toast.error .toast-title{color:#ff4466}
+#trade-toast .toast-msg{font-size:12px;color:#cde;letter-spacing:1px}
+#trade-toast .toast-sub{font-size:8.5px;color:rgba(100,150,220,.6);margin-top:6px;letter-spacing:2px}
+</style>
+</head>
+<body>
+
+<!-- ─── SETUP OVERLAY ─── -->
+<div id="setup-overlay">
+  <div id="setup-box">
+    <div class="s-corner s-tl"></div><div class="s-corner s-tr"></div>
+    <div class="s-corner s-bl"></div><div class="s-corner s-br"></div>
+    <div class="s-logo">Nexus Financial Systems · v4.0</div>
+    <div class="s-title">NEX<em>US</em> v4.0</div>
+    <div class="s-sub">IMMERSIVE VR COMMAND CENTER · NSE/BSE · NASDAQ · CRYPTO · WEBXR</div>
+    <div class="key-ok" id="key-ok">◉ API KEY LOADED FROM STORAGE</div>
+    <div id="form-error">⚠ INVALID API KEY — Enter a valid Groq key (gsk_...) or proceed with offline AI mode</div>
+    <div class="f-wrap">
+      <label class="f-lbl">GROQ API KEY — console.groq.com (free tier · 14,400 req/day)</label>
+      <input class="f-input" type="password" id="f-key" placeholder="gsk_xxxxxxxxxxxxxxxxxxxx" autocomplete="off"/>
+    </div>
+    <div class="f-wrap">
+      <label class="f-lbl">AI MODEL</label>
+      <select class="f-sel" id="f-model">
+        <option value="llama-3.3-70b-versatile">Llama 3.3 70B Versatile — Best Quality</option>
+        <option value="llama-3.1-8b-instant">Llama 3.1 8B Instant — Fastest</option>
+        <option value="mixtral-8x7b-32768">Mixtral 8×7B — Balanced</option>
+        <option value="gemma2-9b-it">Gemma 2 9B IT</option>
+      </select>
+    </div>
+    <div class="f-wrap">
+      <label class="f-lbl">STARTING CAPITAL</label>
+      <select class="f-sel" id="f-cap">
+        <option value="100000">₹1,00,000 — 1 Lakh</option>
+        <option value="500000">₹5,00,000 — 5 Lakh</option>
+        <option value="1000000">₹10,00,000 — 10 Lakh</option>
+        <option value="10000000">₹1,00,00,000 — 1 Crore</option>
+      </select>
+    </div>
+    <button class="launch" id="launch-btn">
+      <span class="spinner"></span>
+      <span class="btn-text">◈ ENTER THE NEXUS COMMAND CENTER</span>
+    </button>
+    <div class="s-notes">
+      ⚡ API key stored locally — never asked again &nbsp;·&nbsp; Leave blank for offline AI<br>
+      🇮🇳 NSE/BSE · NASDAQ/NYSE · Crypto · Curved holographic VR UI<br>
+      🥽 WebXR · Controller raycasting · Panel grab · Hand tracking · Gamepad<br>
+      🎤 Voice commands · WASD + Drag to look · R to reset · F for fullscreen
+    </div>
+  </div>
+</div>
+
+<!-- ─── LOADING ─── -->
+<div id="loading">
+  <div class="ld-logo">NEXUS</div>
+  <div class="ld-bar-wrap"><div class="ld-bar" id="ld-bar"></div></div>
+  <div class="ld-txt" id="ld-txt">INITIALIZING</div>
+  <div class="ld-step" id="ld-step">v4.0 · COMMAND CENTER</div>
+</div>
+
+<!-- ─── TRADE TOAST ─── -->
+<div id="trade-toast">
+  <div class="toast-icon" id="toast-icon">◉</div>
+  <div class="toast-title" id="toast-title">TRADE EXECUTED</div>
+  <div class="toast-msg" id="toast-msg">BUY 1 × RELIANCE</div>
+  <div class="toast-sub" id="toast-sub">PORTFOLIO UPDATED</div>
+</div>
+
+<div id="vr-wrap"></div>
+<div id="controls">
+  WASD · MOVE &nbsp;|&nbsp; DRAG · LOOK &nbsp;|&nbsp; SCROLL · ZOOM<br>
+  Q/E · UP/DOWN &nbsp;|&nbsp; CLICK · INTERACT<br>
+  R · RESET CAM &nbsp;|&nbsp; F · FULLSCREEN &nbsp;|&nbsp; TAB · TOGGLE UI
+</div>
+
+<script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { VRButton } from 'https://unpkg.com/three@0.160.0/examples/jsm/webxr/VRButton.js';
+import { XRControllerModelFactory } from 'https://unpkg.com/three@0.160.0/examples/jsm/webxr/XRControllerModelFactory.js';
+
+// ════════════════════════════════════════════
+// SETUP MODAL — with validation + spinner
+// ════════════════════════════════════════════
+const SK = localStorage.getItem('nexus_key') || '';
+const SM = localStorage.getItem('nexus_model') || 'llama-3.3-70b-versatile';
+const SC = localStorage.getItem('nexus_cap') || '100000';
+if (SK) {
+  document.getElementById('key-ok').style.display = 'block';
+  document.getElementById('f-key').placeholder = '●●●●●●●●●●●● (stored)';
+}
+document.getElementById('f-model').value = SM;
+document.getElementById('f-cap').value = SC;
+
+const launchBtn = document.getElementById('launch-btn');
+let launching = false;
+
+function showFormError(msg) {
+  const el = document.getElementById('form-error');
+  el.textContent = '⚠ ' + msg;
+  el.style.display = 'block';
+  document.getElementById('f-key').classList.add('error');
+  setTimeout(() => el.style.display = 'none', 5000);
+}
+
+launchBtn.addEventListener('click', async () => {
+  if (launching) return;
+  const keyInput = document.getElementById('f-key').value.trim();
+  const key = keyInput || SK;
+  const model = document.getElementById('f-model').value;
+  const cap = parseInt(document.getElementById('f-cap').value);
+
+  // Validation
+  if (keyInput && !keyInput.startsWith('gsk_') && keyInput.length < 20) {
+    showFormError('INVALID API KEY FORMAT — Must start with gsk_ or leave blank for offline mode');
+    return;
+  }
+
+  document.getElementById('f-key').classList.remove('error');
+  document.getElementById('form-error').style.display = 'none';
+
+  // Loading state
+  launching = true;
+  launchBtn.disabled = true;
+  launchBtn.classList.add('loading');
+  launchBtn.querySelector('.btn-text').textContent = 'INITIALIZING COMMAND CENTER...';
+
+  if (key) localStorage.setItem('nexus_key', key);
+  localStorage.setItem('nexus_model', model);
+  localStorage.setItem('nexus_cap', String(cap));
+
+  await sleep(400); // Show spinner briefly
+  launchNexus(key, model, cap);
+});
+
+// ════════════════════════════════════════════
+// STOCKS DATABASE
+// ════════════════════════════════════════════
+const STOCKS = {
+  RELIANCE:  {n:'Reliance Industries',  base:2847,  ex:'NSE',    cur:'₹',sector:'Energy'  },
+  TCS:       {n:'Tata Consultancy',     base:3912,  ex:'NSE',    cur:'₹',sector:'IT'      },
+  INFY:      {n:'Infosys',             base:1776,  ex:'NSE',    cur:'₹',sector:'IT'      },
+  HDFCBANK:  {n:'HDFC Bank',           base:1638,  ex:'NSE',    cur:'₹',sector:'Finance' },
+  WIPRO:     {n:'Wipro',               base:468,   ex:'NSE',    cur:'₹',sector:'IT'      },
+  ITC:       {n:'ITC Ltd',             base:432,   ex:'NSE',    cur:'₹',sector:'FMCG'    },
+  BAJFINANCE:{n:'Bajaj Finance',        base:7102,  ex:'NSE',    cur:'₹',sector:'Finance' },
+  SBIN:      {n:'State Bank India',    base:782,   ex:'NSE',    cur:'₹',sector:'Finance' },
+  TATASTEEL: {n:'Tata Steel',          base:146,   ex:'NSE',    cur:'₹',sector:'Metal'   },
+  ADANIENT:  {n:'Adani Enterprises',   base:2352,  ex:'NSE',    cur:'₹',sector:'Infra'   },
+  HCLTECH:   {n:'HCL Technologies',    base:1582,  ex:'NSE',    cur:'₹',sector:'IT'      },
+  MARUTI:    {n:'Maruti Suzuki',       base:12785, ex:'NSE',    cur:'₹',sector:'Auto'    },
+  SUNPHARMA: {n:'Sun Pharma',          base:1702,  ex:'NSE',    cur:'₹',sector:'Pharma'  },
+  AXISBANK:  {n:'Axis Bank',           base:1142,  ex:'NSE',    cur:'₹',sector:'Finance' },
+  AAPL:      {n:'Apple Inc.',          base:213,   ex:'NASDAQ', cur:'$',sector:'Tech'    },
+  NVDA:      {n:'NVIDIA Corp',         base:875,   ex:'NASDAQ', cur:'$',sector:'Semi'    },
+  TSLA:      {n:'Tesla Inc.',          base:245,   ex:'NASDAQ', cur:'$',sector:'EV'      },
+  GOOGL:     {n:'Alphabet Inc.',       base:178,   ex:'NASDAQ', cur:'$',sector:'Tech'    },
+  MSFT:      {n:'Microsoft',           base:415,   ex:'NASDAQ', cur:'$',sector:'Tech'    },
+  META:      {n:'Meta Platforms',      base:540,   ex:'NASDAQ', cur:'$',sector:'Social'  },
+  BTC:       {n:'Bitcoin',             base:95000, ex:'CRYPTO', cur:'$',sector:'Crypto'  },
+  ETH:       {n:'Ethereum',            base:3200,  ex:'CRYPTO', cur:'$',sector:'Crypto'  },
+  SOL:       {n:'Solana',             base:185,   ex:'CRYPTO', cur:'$',sector:'Crypto'  },
+};
+
+const rawPrices = {}; const dispPrices = {}; const history = {}; const volumes = {};
+Object.keys(STOCKS).forEach(sym => {
+  const b = STOCKS[sym].base;
+  const s = b * (1 + (Math.random()-.5)*.015);
+  rawPrices[sym] = s; dispPrices[sym] = s;
+  history[sym] = Array.from({length:80},(_,i) => b+Math.sin(i*.3)*b*.016+(Math.random()-.5)*b*.01);
+  volumes[sym]  = Array.from({length:35},()=>Math.random()*1000+80);
+});
+
+const sleep = ms => new Promise(r => setTimeout(r,ms));
+const fmt  = v => v.toLocaleString('en-IN',{maximumFractionDigits:0});
+const fmtP = (v,big) => big ? v.toFixed(0) : v.toFixed(2);
+
+function setLoading(pct,txt,sub='') {
+  document.getElementById('ld-bar').style.width = pct+'%';
+  document.getElementById('ld-txt').textContent  = txt;
+  document.getElementById('ld-step').textContent = sub;
+}
+
+// ════════════════════════════════════════════
+// LAUNCH
+// ════════════════════════════════════════════
+async function launchNexus(apiKey, aiModel, capital) {
+  const overlay = document.getElementById('setup-overlay');
+  const loading = document.getElementById('loading');
+  overlay.style.opacity = '0';
+  await sleep(700);
+  overlay.style.display = 'none';
+  loading.style.display = 'flex';
+
+  try { await document.documentElement.requestFullscreen(); } catch(e) {}
+
+  setLoading(8,  'INITIALIZING RENDERER','WebGL2 · Adaptive Pixel Ratio');  await sleep(200);
+  const nexus = new NexusVR(apiKey, aiModel, capital);
+  setLoading(22, 'BUILDING COMMAND CENTER','Platform · Lighting · Skybox'); await sleep(250);
+  nexus.buildEnvironment();
+  setLoading(48, 'CONSTRUCTING PANEL ARRAY','Curved Holographic UI · Zones'); await sleep(250);
+  nexus.buildAllPanels();
+  setLoading(65, 'LOADING INTERACTION','Raycasting · Focus System · Grab'); await sleep(200);
+  nexus.buildVRControls();
+  setLoading(80, 'MARKET ENGINE ONLINE','Price Simulation · History');       await sleep(200);
+  nexus.startLoops();
+  setLoading(95, 'ARIA SYSTEMS ONLINE','AI Advisor · Voice Synthesis');      await sleep(400);
+  setLoading(100,'NEXUS ONLINE','v4.0 · All Systems Ready');
+  await sleep(600);
+
+  loading.style.opacity = '0'; loading.style.transition = 'opacity .8s';
+  await sleep(800);
+  loading.style.display = 'none';
+
+  setTimeout(() => nexus.ariaSpeak(
+    'NEXUS version four online. Markets are live. Holographic command center deployed. Select a stock to begin analysis.'
+  ), 1000);
+}
+
+// ════════════════════════════════════════════
+// TRADE TOAST — DOM overlay
+// ════════════════════════════════════════════
+let toastTimer = null;
+function showToast({icon, title, msg, sub, isError=false}) {
+  const el  = document.getElementById('trade-toast');
+  document.getElementById('toast-icon').textContent  = icon;
+  document.getElementById('toast-title').textContent = title;
+  document.getElementById('toast-msg').textContent   = msg;
+  document.getElementById('toast-sub').textContent   = sub;
+  el.className = isError ? 'error show' : 'show';
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.className = isError ? 'error' : ''; }, 3200);
+}
+
+// ════════════════════════════════════════════
+// NEXUS VR CORE
+// ════════════════════════════════════════════
+class NexusVR {
+  constructor(apiKey, aiModel, capital) {
+    this.apiKey   = apiKey;
+    this.aiModel  = aiModel;
+    this.capital  = capital;
+    this.balance  = capital;
+    this.portfolio = {};
+    this.tradeLog  = [];
+    this.totalTrades = 0;
+    this.totalVolume = 0;
+    this.curSym    = 'RELIANCE';
+    this.aiMsg     = 'ARIA Systems Online. Select a stock and press ANALYZE for AI insights.';
+    this.statusMsg = '◈ NEXUS READY — MARKETS LIVE';
+    this.statusType= 'info';
+    this.speaking  = false;
+    this.voiceActive = false;
+    this.vrMode    = false;
+    this.tick      = 0;
+
+    // Focus / panel dimming
+    this.activePanel = null;
+    this.panelFocus  = {};   // label → 0..1 focus value
+
+    // Animation state
+    this.mouthOpen   = 0;
+    this.mouthPhase  = 0;
+    this._blinkVal   = 0;
+    this._blinkTimer = 0;
+    this._priceDelta = 0;
+
+    // Interaction
+    this.mouse       = new THREE.Vector2(-99,-99);
+    this.raycaster   = new THREE.Raycaster();
+    this.rayTargets  = [];
+    this.hoveredObj  = null;
+    this.grabbedPanel = null;
+    this.grabController = null;
+    this._pressedBtn = null;
+
+    this._initRenderer();
+    this._initScene();
+    this._initCamera();
+    this._initAudio();
+  }
+
+  // ──────────────────────────────────────────
+  // RENDERER
+  // ──────────────────────────────────────────
+  _initRenderer() {
+    this.renderer = new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
+    this.renderer.setSize(window.innerWidth, window.innerHeight);
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type    = THREE.PCFSoftShadowMap;
+    this.renderer.toneMapping         = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.15;
+    this.renderer.xr.enabled = true;
+    document.body.appendChild(this.renderer.domElement);
+
+    const vrBtn = VRButton.createButton(this.renderer);
+    vrBtn.style.cssText = 'position:fixed;bottom:20px;right:20px;padding:10px 22px;font-family:"Courier New",monospace;font-size:8.5px;letter-spacing:3px;background:rgba(0,15,40,.9);color:#00c8ff;border:1px solid rgba(0,180,255,.35);border-radius:2px;cursor:pointer;z-index:60';
+    document.getElementById('vr-wrap').appendChild(vrBtn);
+
+    this.renderer.xr.addEventListener('sessionstart', () => { this.vrMode=true;  this._onVREnter(); });
+    this.renderer.xr.addEventListener('sessionend',   () => { this.vrMode=false; });
+
+    window.addEventListener('resize', () => {
+      this.camera.aspect = window.innerWidth / window.innerHeight;
+      this.camera.updateProjectionMatrix();
+      this.renderer.setSize(window.innerWidth, window.innerHeight);
+      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    });
+  }
+
+  _initScene() {
+    this.scene = new THREE.Scene();
+    this.scene.background = new THREE.Color(0x000306);
+    this.scene.fog = new THREE.FogExp2(0x00060e, 0.008);
+  }
+
+  _initCamera() {
+    this.camera = new THREE.PerspectiveCamera(62, window.innerWidth/window.innerHeight, 0.01, 800);
+    this.cameraRig = new THREE.Group();
+    this.cameraRig.add(this.camera);
+    this.scene.add(this.cameraRig);
+    this.camX=0; this.camY=1.7; this.camZ=8;
+    this.yaw=0; this.pitch=0;
+    this._initDesktopControls();
+  }
+
+  _initAudio() {
+    this.audioCtx = null;
+    document.addEventListener('click',()=>{
+      if(!this.audioCtx) this.audioCtx = new (window.AudioContext||window.webkitAudioContext)();
+    },{once:true});
+  }
+
+  playSound(type) {
+    if(!this.audioCtx) return;
+    const o=this.audioCtx.createOscillator(), g=this.audioCtx.createGain();
+    o.connect(g); g.connect(this.audioCtx.destination);
+    const now=this.audioCtx.currentTime;
+    const map={
+      buy:   [600,900,.07,.35],
+      sell:  [480,300,.07,.35],
+      click: [1100,1100,.04,.12],
+      error: [200,200,.09,.45],
+      notify:[880,1100,.05,.25],
+    };
+    const [f1,f2,vol,dur]=map[type]||[440,440,.05,.2];
+    o.frequency.setValueAtTime(f1,now);
+    if(f2!==f1) o.frequency.exponentialRampToValueAtTime(f2,now+dur*.5);
+    g.gain.setValueAtTime(vol,now); g.gain.exponentialRampToValueAtTime(.001,now+dur);
+    o.start(); o.stop(now+dur+.05);
+  }
+
+  // ══════════════════════════════════════
+  // ENVIRONMENT
+  // ══════════════════════════════════════
+  buildEnvironment() {
+    this._buildLighting();
+    this._buildFloor();
+    this._buildSkybox();
+    this._buildTradingHub();
+    this._buildParticles();
+    this._buildGlobe();
+    this._buildCityscape();
+    this._buildDataRing();
+    this._buildAmbientStreams();
+  }
+
+  _buildLighting() {
+    this.scene.add(new THREE.AmbientLight(0x05112a, 2.4));
+    const sun = new THREE.DirectionalLight(0x1a3a88, 3);
+    sun.position.set(10,35,-15); sun.castShadow=true;
+    sun.shadow.mapSize.set(1024,1024);
+    Object.assign(sun.shadow.camera,{near:1,far:120,left:-50,right:50,top:50,bottom:-50});
+    this.scene.add(sun);
+
+    const hub = new THREE.PointLight(0x0055ff,20,100);
+    hub.position.set(0,16,-10); this.scene.add(hub); this.hubLight=hub;
+
+    const orbL = new THREE.PointLight(0x00ffcc,8,22);
+    orbL.position.set(0,3,-10); this.scene.add(orbL); this.orbLight=orbL;
+
+    const accColors=[0x00ffaa,0x0088ff,0xff3d6b,0x00c8ff,0x8844ff,0xff8800];
+    this.accLights=accColors.map((c,i)=>{
+      const a=(i/accColors.length)*Math.PI*2;
+      const l=new THREE.PointLight(c,4,45);
+      l.position.set(Math.cos(a)*20,5,Math.sin(a)*20-10);
+      this.scene.add(l); return l;
+    });
+
+    const floorW=new THREE.PointLight(0x002244,6,32);
+    floorW.position.set(0,.5,-10); this.scene.add(floorW);
+  }
+
+  _buildFloor() {
+    const floorMat=new THREE.MeshStandardMaterial({color:0x010a1c,metalness:.97,roughness:.03});
+    const floor=new THREE.Mesh(new THREE.PlaneGeometry(300,300),floorMat);
+    floor.rotation.x=-Math.PI/2; floor.receiveShadow=true; this.scene.add(floor);
+
+    const makeGrid=(cells,opacity,color)=>{
+      const c=document.createElement('canvas'); c.width=c.height=512;
+      const ctx=c.getContext('2d');
+      const step=512/cells;
+      ctx.strokeStyle=color; ctx.lineWidth=1;
+      for(let i=0;i<=cells;i++){
+        ctx.beginPath();ctx.moveTo(i*step,0);ctx.lineTo(i*step,512);ctx.stroke();
+        ctx.beginPath();ctx.moveTo(0,i*step);ctx.lineTo(512,i*step);ctx.stroke();
+      }
+      const t=new THREE.CanvasTexture(c);
+      t.wrapS=t.wrapT=THREE.RepeatWrapping; t.repeat.set(12,12);
+      const m=new THREE.Mesh(new THREE.PlaneGeometry(300,300),
+        new THREE.MeshBasicMaterial({map:t,transparent:true,opacity,depthWrite:false}));
+      m.rotation.x=-Math.PI/2; m.position.y=.002; this.scene.add(m);
+    };
+    makeGrid(20,.4,'rgba(0,80,160,0.12)');
+    makeGrid(4,.55,'rgba(0,160,255,0.25)');
+
+    // Hex overlay
+    const hc=document.createElement('canvas'); hc.width=hc.height=512;
+    const hx=hc.getContext('2d');
+    const R=36,cols=Math.ceil(512/(R*1.732))+2,rows=Math.ceil(512/(R*1.5))+2;
+    hx.strokeStyle='rgba(0,120,255,0.07)'; hx.lineWidth=1;
+    for(let row=0;row<rows;row++) for(let col=0;col<cols;col++){
+      const x=col*R*1.732+(row%2)*R*.866, y=row*R*1.5;
+      hx.beginPath();
+      for(let i=0;i<6;i++){const a=(Math.PI/3)*i-Math.PI/6;i===0?hx.moveTo(x+R*Math.cos(a),y+R*Math.sin(a)):hx.lineTo(x+R*Math.cos(a),y+R*Math.sin(a));}
+      hx.closePath(); hx.stroke();
+    }
+    const ht=new THREE.CanvasTexture(hc);
+    ht.wrapS=ht.wrapT=THREE.RepeatWrapping; ht.repeat.set(6,6);
+    const hm=new THREE.Mesh(new THREE.PlaneGeometry(300,300),new THREE.MeshBasicMaterial({map:ht,transparent:true,opacity:.45,depthWrite:false}));
+    hm.rotation.x=-Math.PI/2; hm.position.y=.003; this.scene.add(hm);
+
+    [8,15,22].forEach((r,i)=>{
+      const ring=new THREE.Mesh(new THREE.TorusGeometry(r,.025,8,128),
+        new THREE.MeshBasicMaterial({color:[0x003388,0x004499,0x001155][i],transparent:true,opacity:.4}));
+      ring.rotation.x=Math.PI/2; ring.position.set(0,.01,-10); this.scene.add(ring);
+    });
+  }
+
+  _buildSkybox() {
+    const sc=document.createElement('canvas'); sc.width=4; sc.height=512;
+    const sg=sc.getContext('2d');
+    const grad=sg.createLinearGradient(0,0,0,512);
+    grad.addColorStop(0,'#000204'); grad.addColorStop(.35,'#000810');
+    grad.addColorStop(.65,'#000c1a'); grad.addColorStop(1,'#000306');
+    sg.fillStyle=grad; sg.fillRect(0,0,4,512);
+    const skyMesh=new THREE.Mesh(new THREE.SphereGeometry(500,32,16),
+      new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(sc),side:THREE.BackSide}));
+    this.scene.add(skyMesh);
+
+    const N=2000;
+    const sp=new Float32Array(N*3),sc2=new Float32Array(N*3);
+    for(let i=0;i<N;i++){
+      const a1=Math.random()*Math.PI*2,a2=Math.random()*Math.PI,r=480+Math.random()*30;
+      sp[i*3]=r*Math.sin(a2)*Math.cos(a1); sp[i*3+1]=r*Math.cos(a2); sp[i*3+2]=r*Math.sin(a2)*Math.sin(a1);
+      const bright=.35+Math.random()*.65;
+      const col=new THREE.Color().setHSL(0,0,bright);
+      sc2[i*3]=col.r; sc2[i*3+1]=col.g; sc2[i*3+2]=col.b;
+    }
+    const sGeo=new THREE.BufferGeometry();
+    sGeo.setAttribute('position',new THREE.BufferAttribute(sp,3));
+    sGeo.setAttribute('color',   new THREE.BufferAttribute(sc2,3));
+    this.scene.add(new THREE.Points(sGeo,new THREE.PointsMaterial({size:.6,vertexColors:true,sizeAttenuation:false})));
+  }
+
+  _buildTradingHub() {
+    this.platGroup=new THREE.Group();
+    this.platGroup.position.set(0,0,-10);
+
+    const platMat=new THREE.MeshStandardMaterial({color:0x010c22,metalness:.93,roughness:.07});
+    const plat=new THREE.Mesh(new THREE.CylinderGeometry(14,15.5,.28,6),platMat);
+    plat.position.y=.14; plat.receiveShadow=true; this.platGroup.add(plat);
+
+    [[15.2,.03,0x0044cc,.3],[11,.025,0x0088ff,.5],[6,.02,0x00ffaa,.7]].forEach(([r,t,c,o])=>{
+      const ring=new THREE.Mesh(new THREE.TorusGeometry(r,t,8,128),new THREE.MeshBasicMaterial({color:c,transparent:true,opacity:o}));
+      ring.rotation.x=Math.PI/2; ring.position.y=.3; this.platGroup.add(ring);
+    });
+
+    for(let i=0;i<6;i++){
+      const a=(i/6)*Math.PI*2;
+      const px=Math.cos(a)*13, pz=Math.sin(a)*13;
+      const pillar=new THREE.Mesh(new THREE.CylinderGeometry(.16,.22,5.5,8),
+        new THREE.MeshStandardMaterial({color:0x040e24,metalness:.96,roughness:.08}));
+      pillar.position.set(px,2.75,pz); pillar.castShadow=true; this.platGroup.add(pillar);
+      const capCol=i%2===0?0x00c8ff:0x00ffaa;
+      const cap=new THREE.Mesh(new THREE.SphereGeometry(.2,12,12),new THREE.MeshBasicMaterial({color:capCol}));
+      cap.position.set(px,5.6,pz); this.platGroup.add(cap);
+      const pl=new THREE.PointLight(capCol,2.5,14);
+      pl.position.set(px,5.8,pz); this.platGroup.add(pl);
+    }
+
+    this._buildAIOrb();
+    this.scene.add(this.platGroup);
+
+    const dais=new THREE.Mesh(new THREE.CylinderGeometry(2.8,3.2,.18,16),
+      new THREE.MeshStandardMaterial({color:0x020e28,metalness:.9,roughness:.1}));
+    dais.position.set(0,.38,-10); this.scene.add(dais);
+
+    const daisRing=new THREE.Mesh(new THREE.TorusGeometry(2.9,.035,8,64),new THREE.MeshBasicMaterial({color:0x00ffcc}));
+    daisRing.rotation.x=Math.PI/2; daisRing.position.set(0,.5,-10); this.scene.add(daisRing);
+
+    [[17,.06,0x002277],[12,.04,0x004499],[6,.03,0x0066bb]].forEach(([r,t,c])=>{
+      const m=new THREE.Mesh(new THREE.TorusGeometry(r,t,8,128),new THREE.MeshBasicMaterial({color:c,transparent:true,opacity:.35}));
+      m.rotation.x=Math.PI/2; m.position.set(0,20,-10); this.scene.add(m);
+    });
+  }
+
+  _buildAIOrb() {
+    this.orbGroup=new THREE.Group();
+    this.orbGroup.position.set(0,2.2,0);
+    this.orbCore=new THREE.Mesh(new THREE.IcosahedronGeometry(.4,5),
+      new THREE.MeshStandardMaterial({color:0x00ffcc,emissive:0x00ffcc,emissiveIntensity:3,transparent:true,opacity:.96,metalness:1,roughness:0}));
+    this.orbGroup.add(this.orbCore);
+    this.orbWire=new THREE.Mesh(new THREE.IcosahedronGeometry(.62,2),
+      new THREE.MeshBasicMaterial({color:0x00ffcc,wireframe:true,transparent:true,opacity:.18}));
+    this.orbGroup.add(this.orbWire);
+    this.orbOuter=new THREE.Mesh(new THREE.SphereGeometry(.85,32,32),
+      new THREE.MeshBasicMaterial({color:0x003355,wireframe:true,transparent:true,opacity:.04}));
+    this.orbGroup.add(this.orbOuter);
+    [[.5,0x00ffcc,0,0,0],[.44,0x0077ff,1.3,0,0],[.68,0x003366,0,.9,.6]].forEach(([r,c,rx,ry,rz])=>{
+      const ring=new THREE.Mesh(new THREE.TorusGeometry(r,.01,8,80),new THREE.MeshBasicMaterial({color:c,transparent:true,opacity:.9}));
+      ring.rotation.set(rx,ry,rz); this.orbGroup.add(ring);
+    });
+    this.orbGlow=new THREE.PointLight(0x00ffcc,6,12); this.orbGroup.add(this.orbGlow);
+    this.platGroup.add(this.orbGroup);
+    const halo=new THREE.Mesh(new THREE.RingGeometry(1.1,1.15,64),
+      new THREE.MeshBasicMaterial({color:0x00ffcc,transparent:true,opacity:.35,side:THREE.DoubleSide}));
+    halo.rotation.x=-Math.PI/2; halo.position.set(0,.31,0); this.platGroup.add(halo);
+    this.orbHalo=halo;
+  }
+
+  _buildParticles() {
+    const PC=1500; this.PC=PC;
+    this.pPos=new Float32Array(PC*3); this.pCol=new Float32Array(PC*3); this.pVel=new Float32Array(PC*3);
+    for(let i=0;i<PC;i++){
+      this.pPos[i*3]=(Math.random()-.5)*80; this.pPos[i*3+1]=Math.random()*24; this.pPos[i*3+2]=(Math.random()-.5)*80-10;
+      this.pVel[i*3]=(Math.random()-.5)*.003; this.pVel[i*3+1]=-.005-Math.random()*.008; this.pVel[i*3+2]=(Math.random()-.5)*.003;
+      const up=Math.random()>.5;
+      this.pCol[i*3]=up?0:1; this.pCol[i*3+1]=up?1:.22; this.pCol[i*3+2]=up?.67:.35;
+    }
+    const pGeo=new THREE.BufferGeometry();
+    pGeo.setAttribute('position',new THREE.BufferAttribute(this.pPos,3));
+    pGeo.setAttribute('color',   new THREE.BufferAttribute(this.pCol,3));
+    this.particles=new THREE.Points(pGeo,new THREE.PointsMaterial({size:.05,vertexColors:true,transparent:true,opacity:.6,sizeAttenuation:true}));
+    this.scene.add(this.particles); this.pGeo=pGeo;
+  }
+
+  _buildDataRing() {
+    this.ringBars=[];
+    const BAR_N=52;
+    for(let i=0;i<BAR_N;i++){
+      const a=(i/BAR_N)*Math.PI*2, r=18+(i%3)*1.4;
+      const h=.3+Math.random()*4.5, up=Math.random()>.45;
+      const mat=new THREE.MeshStandardMaterial({
+        color:up?0x00cc88:0xff3355,emissive:up?0x005533:0x991133,emissiveIntensity:.8,metalness:.4,roughness:.5});
+      const bar=new THREE.Mesh(new THREE.BoxGeometry(.22,h,.22),mat);
+      bar.position.set(Math.cos(a)*r,h/2+.3,Math.sin(a)*r-10); bar.castShadow=true;
+      this.scene.add(bar);
+      this.ringBars.push({mesh:bar,up,phase:Math.random()*Math.PI*2});
+    }
+  }
+
+  _buildGlobe() {
+    this.globeGroup=new THREE.Group();
+    this.globeGroup.position.set(-12,5,-18);
+    const globe=new THREE.Mesh(new THREE.SphereGeometry(2.8,22,22),
+      new THREE.MeshBasicMaterial({color:0x001844,wireframe:true,transparent:true,opacity:.28}));
+    this.globeGroup.add(globe);
+    const inner=new THREE.Mesh(new THREE.SphereGeometry(2.74,32,32),
+      new THREE.MeshStandardMaterial({color:0x000c22,emissive:0x001040,emissiveIntensity:1,transparent:true,opacity:.55,metalness:.9,roughness:.1}));
+    this.globeGroup.add(inner);
+    const cities=[[28.6,77.2],[19.1,72.9],[40.7,-74],[51.5,-.1],[35.7,139.7],[22.3,114.2],[1.3,103.8],[-33.9,151.2],[48.9,2.4],[55.8,37.6]];
+    const nodeMat=new THREE.MeshBasicMaterial({color:0x00ffaa});
+    const edgeMat=new THREE.LineBasicMaterial({color:0x0044bb,transparent:true,opacity:.3});
+    const nodePos=[];
+    cities.forEach(([lat,lng])=>{
+      const phi=(90-lat)*Math.PI/180,theta=(lng+180)*Math.PI/180,r=2.82;
+      const pos=new THREE.Vector3(r*Math.sin(phi)*Math.cos(theta),r*Math.cos(phi),r*Math.sin(phi)*Math.sin(theta));
+      const node=new THREE.Mesh(new THREE.SphereGeometry(.075,8,8),nodeMat.clone());
+      node.position.copy(pos); this.globeGroup.add(node); nodePos.push(pos);
+    });
+    for(let i=0;i<nodePos.length;i++) for(let j=i+1;j<nodePos.length;j++){
+      if(Math.random()>.45) continue;
+      const geo=new THREE.BufferGeometry().setFromPoints([nodePos[i],nodePos[j]]);
+      this.globeGroup.add(new THREE.Line(geo,edgeMat));
+    }
+    this.globeGroup.add(new THREE.PointLight(0x0033ff,3.5,14));
+    this.scene.add(this.globeGroup);
+  }
+
+  _buildCityscape() {
+    const N=35, geo=new THREE.BoxGeometry(1,1,1);
+    const mat=new THREE.MeshStandardMaterial({color:0x050f20,metalness:.85,roughness:.4,emissive:0x04081a,emissiveIntensity:.8});
+    const iMesh=new THREE.InstancedMesh(geo,mat,N);
+    const dummy=new THREE.Object3D();
+    for(let i=0;i<N;i++){
+      const w=.8+Math.random()*2.2,h=5+Math.random()*25,d=.8+Math.random()*2;
+      const a=Math.random()*Math.PI*2, r=28+Math.random()*32;
+      dummy.position.set(Math.cos(a)*r,h/2,Math.sin(a)*r-12);
+      dummy.scale.set(w,h,d); dummy.updateMatrix(); iMesh.setMatrixAt(i,dummy.matrix);
+    }
+    iMesh.instanceMatrix.needsUpdate=true; this.scene.add(iMesh);
+    for(let i=0;i<10;i++){
+      const a=Math.random()*Math.PI*2,r=30+Math.random()*30;
+      const wl=new THREE.PointLight([0x4466ff,0x00ccff,0xff8844,0xffee44,0xff44aa][Math.floor(Math.random()*5)],.3+Math.random()*.5,8);
+      wl.position.set(Math.cos(a)*r,6+Math.random()*18,Math.sin(a)*r-12);
+      this.scene.add(wl);
+    }
+  }
+
+  _buildAmbientStreams() {
+    this.streams=[];
+    for(let i=0;i<6;i++){
+      const a=(i/6)*Math.PI*2, r=14+Math.random()*3;
+      const points=[];
+      for(let j=0;j<=18;j++) points.push(new THREE.Vector3((Math.random()-.5)*.4,j*1.3,(Math.random()-.5)*.4));
+      const tube=new THREE.Mesh(
+        new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points),28,.01,5,false),
+        new THREE.MeshBasicMaterial({color:[0x00c8ff,0x00ffaa,0xff3d6b,0x8844ff][i%4],transparent:true,opacity:.35}));
+      tube.position.set(Math.cos(a)*r,0,Math.sin(a)*r-10);
+      this.scene.add(tube); this.streams.push({mesh:tube});
+    }
+  }
+
+  // ══════════════════════════════════════
+  // PANEL LAYOUT — ZONE-BASED, NO OVERLAP
+  //
+  // Camera: (0, 1.7, 8) looking toward -Z
+  //
+  //  ZONE MAP (top-down view, Z increases away from camera):
+  //
+  //  Z=-5.5  : Status bar (floor level)
+  //  Z=-8.5  : Trade panel (bottom center)
+  //  Z=-9    : Market Watch (left) | Order Book (right)
+  //  Z=-13   : Stock selector (top arc)
+  //  Z=-13   : Portfolio (left mid) | AI Advisor (right mid)
+  //  Z=-15.5 : Main chart (center)
+  //  Z=-16   : Holdings (far left) | Volume (far right)
+  //
+  //  Vertical:
+  //  Y=0.5   : Status bar
+  //  Y=1.15  : Trade panel
+  //  Y=2.2   : Market Watch / Order Book
+  //  Y=3.8   : Avatar panel (above orb)
+  //  Y=4.2   : Portfolio / AI (mid height)
+  //  Y=4.8   : Main Chart
+  //  Y=7.4   : Stock Selector (top arc)
+  //
+  // ══════════════════════════════════════
+  buildAllPanels() {
+    this.panels = {};
+    this.panelMeshes = [];
+    this.rayTargets  = [];
+    const DPR = Math.min(window.devicePixelRatio, 2);
+    const R = Math.round(DPR * 100);   // resolution scale per unit
+
+    // ─── ZONE 1: CENTER FOCUS ───────────────────────────
+    // Main Chart — large, center back
+    this.panels.mainChart = this._makePanel({
+      w:9.6, h:5.8, pos:[0, 4.8, -15.5], ry:0,
+      label:'mainChart', curve:.28, R
+    });
+
+    // ─── ZONE 2: SIDES (mid distance) ───────────────────
+    // Portfolio — left mid, angled inward
+    this.panels.portfolio = this._makePanel({
+      w:4.0, h:5.4, pos:[-9.0, 4.2, -13.0], ry:0.38,
+      label:'portfolio', curve:.16, R
+    });
+    // AI Advisor — right mid, angled inward
+    this.panels.ai = this._makePanel({
+      w:4.0, h:5.4, pos:[ 9.0, 4.2, -13.0], ry:-0.38,
+      label:'ai', curve:.16, R
+    });
+
+    // ─── ZONE 3: SIDES (near-mid) ───────────────────────
+    // Market Watch — left, lower, closer
+    this.panels.market = this._makePanel({
+      w:3.6, h:3.8, pos:[-9.5, 2.2, -9.0], ry:0.44,
+      label:'market', curve:.13, R
+    });
+    // Order Book — right, lower, closer
+    this.panels.orderBook = this._makePanel({
+      w:3.6, h:3.8, pos:[ 9.5, 2.2, -9.0], ry:-0.44,
+      label:'orderBook', curve:.13, R
+    });
+
+    // ─── ZONE 4: FAR SIDES ──────────────────────────────
+    // Holdings — far left deep
+    this.panels.holdings = this._makePanel({
+      w:3.2, h:3.5, pos:[-13.0, 3.2, -16.0], ry:0.58,
+      label:'holdings', curve:.11, R
+    });
+    // Volume — far right deep
+    this.panels.volume = this._makePanel({
+      w:3.2, h:3.5, pos:[ 13.0, 3.2, -16.0], ry:-0.58,
+      label:'volume', curve:.11, R
+    });
+
+    // ─── ZONE 5: BOTTOM (trade panel) ───────────────────
+    // Trade Panel — further from camera, slight curve
+    this.panels.trade = this._makePanel({
+      w:7.6, h:2.0, pos:[0, 1.15, -9.0], ry:0,
+      label:'trade', curve:.14, R
+    });
+
+    // ─── ZONE 6: FLOOR TICKER ───────────────────────────
+    this.panels.status = this._makePanel({
+      w:6.0, h:0.72, pos:[0, 0.5, -5.8], ry:0,
+      label:'status', curve:.06, R
+    });
+
+    // ─── ZONE 7: TOP ARC (stock selector) ───────────────
+    this.panels.stockSel = this._makePanel({
+      w:11.0, h:1.7, pos:[0, 7.4, -13.5], ry:0,
+      label:'stockSel', curve:.22, R
+    });
+
+    // Initialize focus values
+    Object.keys(this.panels).forEach(k => this.panelFocus[k]=0.0);
+
+    this._buildTradeButtons();
+    this._buildStockButtons();
+    this._buildAvatarPanel();
+    this._buildZoneLabels();
+    this._redrawAll();
+  }
+
+  _makePanel({w, h, pos, ry, label, curve=.15, R=200}) {
+    const SEGS  = 24;
+    const RES_W = Math.round(w * R);
+    const RES_H = Math.round(h * R);
+
+    const geo = new THREE.PlaneGeometry(w, h, SEGS, 1);
+    const pa  = geo.attributes.position;
+    for(let i=0;i<pa.count;i++){
+      const x=pa.getX(i);
+      pa.setZ(i, -curve*(x/(w*.5))*(x/(w*.5)));
+    }
+    pa.needsUpdate=true; geo.computeVertexNormals();
+
+    const can=document.createElement('canvas');
+    can.width=RES_W; can.height=RES_H;
+    const ctx=can.getContext('2d');
+    const tex=new THREE.CanvasTexture(can);
+    tex.minFilter=tex.magFilter=THREE.LinearFilter;
+    tex.anisotropy=this.renderer.capabilities.getMaxAnisotropy();
+
+    const mesh=new THREE.Mesh(geo, new THREE.MeshBasicMaterial({
+      map:tex, transparent:true, side:THREE.DoubleSide, depthWrite:false
+    }));
+    mesh.position.set(...pos); mesh.rotation.y=ry;
+    mesh.userData={label};
+    this.scene.add(mesh);
+
+    // Glow frame
+    const framePts=[
+      new THREE.Vector3(-w/2,-h/2,0), new THREE.Vector3(w/2,-h/2,0),
+      new THREE.Vector3(w/2,h/2,0),   new THREE.Vector3(-w/2,h/2,0),
+      new THREE.Vector3(-w/2,-h/2,0),
+    ];
+    const frameLine=new THREE.Line(
+      new THREE.BufferGeometry().setFromPoints(framePts),
+      new THREE.LineBasicMaterial({color:0x0066aa,transparent:true,opacity:.5})
+    );
+    frameLine.position.set(...pos); frameLine.rotation.y=ry;
+    this.scene.add(frameLine);
+
+    // Corner accents
+    const cMat=new THREE.MeshBasicMaterial({color:0x00ffaa});
+    [[-w/2,h/2],[w/2,h/2],[-w/2,-h/2],[w/2,-h/2]].forEach(([cx,cy])=>{
+      const cm=new THREE.Mesh(new THREE.BoxGeometry(.07,.07,.02),cMat);
+      const wPos=new THREE.Vector3(cx,cy,0);
+      wPos.applyQuaternion(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),ry));
+      cm.position.set(pos[0]+wPos.x, pos[1]+cy, pos[2]+wPos.z);
+      cm.rotation.y=ry; this.scene.add(cm);
+    });
+
+    const panel={can,ctx,tex,mesh,W:RES_W,H:RES_H,label,pos,ry,frameLine,w,h};
+    this.panelMeshes.push(mesh);
+    return panel;
+  }
+
+  _buildZoneLabels() {
+    const labels=[
+      {text:'◈ TRADING ZONE',   pos:[-4,0.2,-9.5]},
+      {text:'◈ ANALYTICS ZONE', pos:[-11,0.2,-13]},
+      {text:'◈ AI ZONE',        pos:[11,0.2,-13]},
+    ];
+    labels.forEach(({text,pos})=>{
+      const can=document.createElement('canvas'); can.width=256; can.height=32;
+      const ctx=can.getContext('2d');
+      ctx.fillStyle='rgba(0,100,200,.06)'; ctx.fillRect(0,0,256,32);
+      ctx.fillStyle='rgba(0,120,255,.2)'; ctx.font='7px Courier New';
+      ctx.textAlign='center'; ctx.fillText(text,128,20);
+      const tex=new THREE.CanvasTexture(can);
+      const m=new THREE.Mesh(new THREE.PlaneGeometry(3,.38),new THREE.MeshBasicMaterial({map:tex,transparent:true,depthWrite:false}));
+      m.rotation.x=-Math.PI/2; m.position.set(...pos);
+      this.scene.add(m);
+    });
+  }
+
+  _buildTradeButtons() {
+    // Buttons at trade panel zone
+    const bZ=-8.9, bY=1.15;
+    const btns=[
+      {label:'▲ BUY',    tc:'#00ffaa', x:-2.8, action:'buy'    },
+      {label:'▼ SELL',   tc:'#ff3d6b', x:-0.9, action:'sell'   },
+      {label:'◈ ANALYZE',tc:'#00c8ff', x: 1.0, action:'analyze'},
+      {label:'🎤 VOICE',  tc:'#cc88ff', x: 2.8, action:'voice'  },
+    ];
+    this.btnMeshes=[];
+    btns.forEach(({label,tc,x,action})=>{
+      const can=document.createElement('canvas'); can.width=268; can.height=88;
+      this._drawButton(can.getContext('2d'),268,88,label,tc,false);
+      const tex=new THREE.CanvasTexture(can);
+      const mesh=new THREE.Mesh(
+        new THREE.PlaneGeometry(1.35,.44),
+        new THREE.MeshBasicMaterial({map:tex,transparent:true,side:THREE.DoubleSide,depthWrite:false})
+      );
+      mesh.position.set(x,bY,bZ);
+      mesh.userData={action,can,ctx:can.getContext('2d'),label,textColor:tc,isBtn:true,tex};
+      this.scene.add(mesh); this.btnMeshes.push(mesh); this.rayTargets.push(mesh);
+    });
+
+    // Qty controls
+    const qc=document.createElement('canvas'); qc.width=132; qc.height=88;
+    this.qtyValue=1;
+    this._drawQty(qc.getContext('2d'),132,88);
+    const qt=new THREE.CanvasTexture(qc);
+    const qm=new THREE.Mesh(new THREE.PlaneGeometry(.66,.44),new THREE.MeshBasicMaterial({map:qt,transparent:true,side:THREE.DoubleSide,depthWrite:false}));
+    qm.position.set(-4.2,bY,bZ);
+    this.scene.add(qm); this.qtyMesh={mesh:qm,can:qc,ctx:qc.getContext('2d'),tex:qt};
+
+    [[-5.1,'−','qty-'],[-4.7,'+','qty+']].forEach(([xo,lbl,action])=>{
+      const bc=document.createElement('canvas'); bc.width=72; bc.height=72;
+      const bx=bc.getContext('2d');
+      bx.fillStyle='rgba(0,80,180,.4)'; bx.fillRect(0,0,72,72);
+      bx.strokeStyle='rgba(0,180,255,.5)'; bx.lineWidth=2; bx.strokeRect(2,2,68,68);
+      bx.fillStyle='#00c8ff'; bx.font='bold 30px Courier New'; bx.textAlign='center';
+      bx.fillText(lbl,36,47);
+      const bt=new THREE.CanvasTexture(bc);
+      const bm=new THREE.Mesh(new THREE.PlaneGeometry(.22,.22),new THREE.MeshBasicMaterial({map:bt,transparent:true,side:THREE.DoubleSide,depthWrite:false}));
+      bm.position.set(xo,bY,bZ);
+      bm.userData={action,isBtn:true,can:bc,ctx:bx,tex:bt};
+      this.scene.add(bm); this.rayTargets.push(bm);
+    });
+  }
+
+  _buildStockButtons() {
+    const syms=Object.keys(STOCKS);
+    this.stockBtns=[];
+    const startX=-5.4, bY=7.4, bZ=-13.5, sp=0.5;
+    syms.forEach((sym,xi)=>{
+      const can=document.createElement('canvas'); can.width=132; can.height=52;
+      const ctx=can.getContext('2d');
+      this._drawStockBtn(ctx,132,52,sym,sym===this.curSym);
+      const tex=new THREE.CanvasTexture(can);
+      const mesh=new THREE.Mesh(new THREE.PlaneGeometry(.47,.185),new THREE.MeshBasicMaterial({map:tex,transparent:true,side:THREE.DoubleSide,depthWrite:false}));
+      mesh.position.set(startX+xi*sp, bY, bZ);
+      mesh.userData={sym,action:'selectStock',isBtn:true,can,ctx,tex};
+      this.scene.add(mesh); this.stockBtns.push(mesh); this.rayTargets.push(mesh);
+    });
+  }
+
+  _buildAvatarPanel() {
+    const can=document.createElement('canvas'); can.width=320; can.height=320;
+    const ctx=can.getContext('2d');
+    const tex=new THREE.CanvasTexture(can);
+    tex.minFilter=tex.magFilter=THREE.LinearFilter;
+    const mesh=new THREE.Mesh(new THREE.PlaneGeometry(2.4,2.4),new THREE.MeshBasicMaterial({map:tex,transparent:true,side:THREE.DoubleSide,depthWrite:false}));
+    mesh.position.set(0,2.5,-3.2);
+    this.scene.add(mesh);
+    this.avatarPanel={can,ctx,tex,mesh,W:320,H:320};
+    const aRing=new THREE.Mesh(new THREE.TorusGeometry(1.3,.028,8,64),new THREE.MeshBasicMaterial({color:0x00ffcc,transparent:true,opacity:.55}));
+    aRing.position.set(0,2.5,-3.18); this.scene.add(aRing); this.avatarRing=aRing;
+  }
+
+  // ──────────── Button drawing ────────────
+  _drawButton(ctx, W, H, label, color, hovered, pressed=false) {
+    ctx.clearRect(0,0,W,H);
+    const scale=pressed?.93:hovered?1.04:1;
+    const oX=(W-W*scale)/2, oY=(H-H*scale)/2, sW=W*scale, sH=H*scale;
+    ctx.save();
+    ctx.fillStyle=pressed?`${color}22`:hovered?'rgba(0,70,160,.75)':'rgba(0,15,40,.82)';
+    if(hovered||pressed){ctx.shadowColor=color;ctx.shadowBlur=hovered?18:8;}
+    ctx.fillRect(oX,oY,sW,sH);
+    ctx.strokeStyle=color; ctx.lineWidth=hovered?3:pressed?2.5:2;
+    ctx.strokeRect(oX+1,oY+1,sW-2,sH-2);
+    ctx.fillStyle=color; ctx.font=`bold ${hovered?20:18}px Courier New`;
+    ctx.textAlign='center';
+    ctx.shadowColor=color; ctx.shadowBlur=hovered?26:12;
+    ctx.fillText(label, W/2, H/2+7);
+    ctx.shadowBlur=0; ctx.restore();
+  }
+
+  _drawQty(ctx,W,H){
+    ctx.clearRect(0,0,W,H);
+    ctx.fillStyle='rgba(0,10,30,.88)'; ctx.fillRect(0,0,W,H);
+    ctx.strokeStyle='rgba(0,150,255,.3)'; ctx.lineWidth=1.5; ctx.strokeRect(2,2,W-4,H-4);
+    ctx.fillStyle='rgba(0,160,255,.38)'; ctx.font='8px Courier New'; ctx.textAlign='center';
+    ctx.fillText('QTY',W/2,18);
+    ctx.fillStyle='#ddeeff'; ctx.font='bold 28px Courier New';
+    ctx.fillText(this.qtyValue,W/2,H/2+10);
+  }
+
+  _drawStockBtn(ctx,W,H,sym,active){
+    ctx.clearRect(0,0,W,H);
+    ctx.fillStyle=active?'rgba(0,70,200,.58)':'rgba(0,8,22,.78)';
+    ctx.fillRect(0,0,W,H);
+    ctx.strokeStyle=active?'rgba(0,200,255,.9)':'rgba(0,100,220,.25)';
+    ctx.lineWidth=active?2:1; ctx.strokeRect(1,1,W-2,H-2);
+    ctx.fillStyle=active?'#00c8ff':'rgba(110,165,240,.68)';
+    ctx.font=`bold ${sym.length>7?9:10}px Courier New`; ctx.textAlign='center';
+    if(active){ctx.shadowColor='#00c8ff';ctx.shadowBlur=14;}
+    ctx.fillText(sym,W/2,H/2+4); ctx.shadowBlur=0;
+  }
+
+  // ══════════════════════════════════════
+  // PANEL FOCUS / DIM SYSTEM
+  // ══════════════════════════════════════
+  _updatePanelFocus() {
+    // Direction camera is looking
+    const dir=new THREE.Vector3(0,0,-1).applyQuaternion(this.camera.quaternion);
+    let bestLabel=null, bestDot=-1;
+    Object.entries(this.panels).forEach(([lbl,p])=>{
+      if(!p.mesh) return;
+      const toPanel=new THREE.Vector3().subVectors(p.mesh.position, this.camera.getWorldPosition(new THREE.Vector3())).normalize();
+      const dot=dir.dot(toPanel);
+      if(dot>bestDot){bestDot=dot; bestLabel=lbl;}
+    });
+    // Lerp focus values
+    Object.keys(this.panels).forEach(lbl=>{
+      const target = lbl===bestLabel ? 1 : 0;
+      this.panelFocus[lbl] += (target-this.panelFocus[lbl])*.04;
+      const p=this.panels[lbl];
+      if(p.mesh){
+        const opacity=0.55 + this.panelFocus[lbl]*0.45;
+        p.mesh.material.opacity=opacity;
+        if(p.frameLine) p.frameLine.material.opacity=.2+this.panelFocus[lbl]*.55;
+      }
+    });
+  }
+
+  // ══════════════════════════════════════
+  // PANEL DRAWING
+  // ══════════════════════════════════════
+
+  _panelBg(ctx,W,H,accent='rgba(0,180,255,.4)'){
+    ctx.clearRect(0,0,W,H);
+    const bg=ctx.createLinearGradient(0,0,0,H);
+    bg.addColorStop(0,'rgba(1,5,18,.99)'); bg.addColorStop(1,'rgba(0,2,10,.99)');
+    ctx.fillStyle=bg; ctx.fillRect(0,0,W,H);
+    ctx.strokeStyle=accent; ctx.lineWidth=2.5; ctx.strokeRect(2,2,W-4,H-4);
+    ctx.strokeStyle='rgba(0,100,200,.07)'; ctx.lineWidth=1; ctx.strokeRect(14,14,W-28,H-28);
+    // Corner brackets
+    ctx.strokeStyle='rgba(0,255,170,.6)'; ctx.lineWidth=2;
+    [[20,20,1,1],[W-20,20,-1,1],[20,H-20,1,-1],[W-20,H-20,-1,-1]].forEach(([cx,cy,sx,sy])=>{
+      ctx.beginPath(); ctx.moveTo(cx+sx*22,cy); ctx.lineTo(cx,cy); ctx.lineTo(cx,cy+sy*22); ctx.stroke();
+    });
+    for(let sy=0;sy<H;sy+=4){ctx.fillStyle='rgba(0,0,0,.016)';ctx.fillRect(0,sy,W,2);}
+  }
+
+  _panelHeader(ctx,W,text,y=30,color='#00c8ff'){
+    ctx.textAlign='center'; ctx.fillStyle=color; ctx.font='bold 13px Courier New';
+    ctx.shadowColor=color; ctx.shadowBlur=16; ctx.fillText(text,W/2,y); ctx.shadowBlur=0;
+    const g=ctx.createLinearGradient(30,0,W-30,0);
+    g.addColorStop(0,'rgba(0,80,180,0)'); g.addColorStop(.5,'rgba(0,80,180,.22)'); g.addColorStop(1,'rgba(0,80,180,0)');
+    ctx.strokeStyle=g; ctx.lineWidth=1;
+    ctx.beginPath(); ctx.moveTo(22,y+10); ctx.lineTo(W-22,y+10); ctx.stroke();
+  }
+
+  _drawMainChart(){
+    const p=this.panels.mainChart; if(!p?.ctx) return;
+    const {ctx,W,H}=p;
+    const sym=this.curSym, s=STOCKS[sym], price=dispPrices[sym]||0;
+    const h=history[sym], prev=h?.length>1?h[h.length-2]:price;
+    const delta=price-prev, pct=prev>0?(delta/prev*100):0;
+    const pColor=delta>=0?'#00ffaa':'#ff3d6b', cur=s.cur;
+
+    this._panelBg(ctx,W,H,'rgba(0,200,255,.45)');
+
+    // Title
+    ctx.textAlign='center'; ctx.fillStyle='#00c8ff'; ctx.font='bold 22px Courier New';
+    ctx.shadowColor='#00c8ff'; ctx.shadowBlur=22;
+    ctx.fillText('◈ NEXUS FINANCIAL COMMAND CENTER',W/2,50); ctx.shadowBlur=0;
+    ctx.fillStyle='rgba(90,150,220,.5)'; ctx.font='11px Courier New';
+    ctx.fillText(`${s.ex}  ·  ${sym}  ·  ${s.n}  ·  LIVE SIMULATION`,W/2,70);
+
+    // Price
+    const pSz=price>99999?52:62;
+    ctx.font=`bold ${pSz}px Courier New`;
+    ctx.fillStyle=pColor; ctx.shadowColor=pColor; ctx.shadowBlur=26;
+    ctx.fillText(`${cur}${price>999?price.toFixed(0):price.toFixed(2)}`,W/2,160);
+    ctx.shadowBlur=0;
+    ctx.font='14px Courier New'; ctx.fillStyle=pColor;
+    ctx.fillText(`${delta>=0?'+':''}${cur}${Math.abs(delta).toFixed(2)}   (${delta>=0?'+':''}${pct.toFixed(2)}%)`,W/2,185);
+
+    const dg=ctx.createLinearGradient(50,0,W-50,0);
+    dg.addColorStop(0,'rgba(0,100,200,0)'); dg.addColorStop(.5,'rgba(0,100,200,.22)'); dg.addColorStop(1,'rgba(0,100,200,0)');
+    ctx.strokeStyle=dg; ctx.lineWidth=1;
+    ctx.beginPath(); ctx.moveTo(50,200); ctx.lineTo(W-50,200); ctx.stroke();
+
+    // Chart
+    const cx2=55, cy2=214, cw=W-110, ch=Math.min(200, H-430);
+    if(h?.length>1&&cw>0&&ch>0){
+      const mn=Math.min(...h)*.997, mx=Math.max(...h)*1.003, rng=mx-mn||1;
+      const tx=i=>(i/(h.length-1))*cw+cx2, ty=v=>cy2+ch-((v-mn)/rng)*ch;
+
+      ctx.textAlign='right';
+      for(let g=0;g<=5;g++){
+        const gy=cy2+(g/5)*ch;
+        ctx.strokeStyle='rgba(0,70,150,.14)'; ctx.lineWidth=1; ctx.setLineDash([3,7]);
+        ctx.beginPath(); ctx.moveTo(cx2,gy); ctx.lineTo(cx2+cw,gy); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle='rgba(70,120,200,.42)'; ctx.font='10px Courier New';
+        ctx.fillText(`${cur}${(mx-g*rng/5).toFixed(mx>100?0:2)}`,cx2-5,gy+4);
+      }
+      ctx.textAlign='center';
+
+      // Volume bars
+      const vols=volumes[sym]||[], vmx=Math.max(...vols,1);
+      ctx.fillStyle='rgba(0,130,255,.09)';
+      vols.forEach((v,i)=>{
+        const bw=cw/vols.length-1,bh=(v/vmx)*(ch*.18);
+        ctx.fillRect(cx2+i*(bw+1),cy2+ch-bh,bw,bh);
+      });
+
+      // Area fill
+      const aGrd=ctx.createLinearGradient(0,cy2,0,cy2+ch);
+      aGrd.addColorStop(0,delta>=0?'rgba(0,255,160,.18)':'rgba(255,55,100,.18)');
+      aGrd.addColorStop(1,'rgba(0,0,0,0)');
+      ctx.beginPath(); ctx.moveTo(tx(0),ty(h[0]));
+      h.forEach((v,i)=>ctx.lineTo(tx(i),ty(v)));
+      ctx.lineTo(tx(h.length-1),cy2+ch); ctx.lineTo(tx(0),cy2+ch);
+      ctx.closePath(); ctx.fillStyle=aGrd; ctx.fill();
+
+      // Line
+      ctx.beginPath(); ctx.strokeStyle=pColor; ctx.lineWidth=2.5;
+      ctx.shadowColor=pColor; ctx.shadowBlur=8;
+      h.forEach((v,i)=>i===0?ctx.moveTo(tx(i),ty(v)):ctx.lineTo(tx(i),ty(v)));
+      ctx.stroke(); ctx.shadowBlur=0;
+
+      // Live dot
+      const lx=tx(h.length-1), ly=ty(h[h.length-1]);
+      const pulse=.5+.5*Math.sin(Date.now()*.009);
+      ctx.beginPath(); ctx.arc(lx,ly,5+pulse*3,0,Math.PI*2);
+      ctx.fillStyle=`rgba(${delta>=0?'0,255,160':'255,55,100'},${.18-pulse*.12})`; ctx.fill();
+      ctx.beginPath(); ctx.arc(lx,ly,4.5,0,Math.PI*2);
+      ctx.fillStyle=pColor; ctx.shadowColor=pColor; ctx.shadowBlur=14; ctx.fill(); ctx.shadowBlur=0;
+    }
+
+    // Stats row
+    const mktVal=this._getPortfolioValue(), netVal=this.balance+mktVal, pnl=netVal-this.capital;
+    const statsY=cy2+ch+32;
+    const sd=[
+      ['CASH',`${cur}${fmt(this.balance)}`,'neutral'],
+      ['HOLDINGS',`${this.portfolio[sym]?.qty||0} shs`,'neutral'],
+      ['NET VALUE',`${cur}${fmt(netVal)}`,netVal>this.capital?'up':'neutral'],
+      ['TOTAL P&L',`${pnl>=0?'+':''}${cur}${fmt(Math.abs(pnl))}`,pnl>=0?'up':'dn'],
+    ];
+    const sw=(W-110)/4;
+    ctx.textAlign='left';
+    sd.forEach(([lbl,val,state],i)=>{
+      const sx=cx2+i*sw, sy=statsY;
+      ctx.fillStyle='rgba(0,22,55,.52)'; ctx.fillRect(sx-4,sy-24,sw-5,52);
+      ctx.strokeStyle='rgba(0,100,200,.14)'; ctx.lineWidth=1; ctx.strokeRect(sx-4,sy-24,sw-5,52);
+      ctx.fillStyle='rgba(70,120,200,.44)'; ctx.font='9px Courier New'; ctx.fillText(lbl,sx+2,sy-7);
+      ctx.fillStyle=state==='up'?'#00ffaa':state==='dn'?'#ff3d6b':'#ddeeff';
+      ctx.font='bold 13px Courier New'; ctx.fillText(val,sx+2,sy+12);
+    });
+
+    // AI box
+    const aiY=statsY+68;
+    ctx.fillStyle='rgba(0,18,48,.58)'; ctx.fillRect(48,aiY,W-96,H-aiY-18);
+    ctx.strokeStyle='rgba(0,100,200,.22)'; ctx.lineWidth=1; ctx.strokeRect(48,aiY,W-96,H-aiY-18);
+    ctx.fillStyle='rgba(0,180,255,.68)'; ctx.font='9.5px Courier New'; ctx.textAlign='left';
+    ctx.fillText('◈ ARIA · AI MARKET ADVISOR',62,aiY+20);
+    ctx.strokeStyle='rgba(0,100,200,.15)'; ctx.lineWidth=.8;
+    ctx.beginPath(); ctx.moveTo(62,aiY+28); ctx.lineTo(W-62,aiY+28); ctx.stroke();
+    ctx.fillStyle='rgba(145,200,255,.9)'; ctx.font='11.5px Courier New';
+    const aiLines=this.aiMsg.match(/.{1,92}/g)||[];
+    aiLines.slice(0,5).forEach((ln,i)=>ctx.fillText(ln,62,aiY+46+i*20));
+    p.tex.needsUpdate=true;
+  }
+
+  _drawPortfolio(){
+    const {ctx,W,H}=this.panels.portfolio;
+    this._panelBg(ctx,W,H,'rgba(0,180,255,.38)');
+    this._panelHeader(ctx,W,'PORTFOLIO');
+
+    const mktVal=this._getPortfolioValue(), netVal=this.balance+mktVal, pnl=netVal-this.capital, ret=pnl/this.capital*100;
+    const rows=[
+      ['NET VALUE',`₹${fmt(netVal)}`,netVal>this.capital?'up':'neutral'],
+      ['CASH BALANCE',`₹${fmt(this.balance)}`,'neutral'],
+      ['INVESTED',`₹${fmt(mktVal)}`,'neutral'],
+      ['TOTAL P&L',`${pnl>=0?'+':''}₹${fmt(Math.abs(pnl))}`,pnl>=0?'up':'dn'],
+      ['RETURN',`${ret>=0?'+':''}${ret.toFixed(2)}%`,ret>=0?'up':'dn'],
+      ['TOTAL TRADES',String(this.totalTrades),'neutral'],
+    ];
+    const cols={up:'#00ffaa',dn:'#ff3d6b',neutral:'#ddeeff'};
+    rows.forEach(([lbl,val,st],i)=>{
+      const y=52+i*50;
+      ctx.fillStyle='rgba(0,18,45,.42)'; ctx.fillRect(14,y-18,W-28,42);
+      ctx.fillStyle='rgba(70,120,200,.38)'; ctx.font='8.5px Courier New'; ctx.textAlign='left'; ctx.fillText(lbl,22,y);
+      ctx.fillStyle=cols[st]; ctx.font='bold 14px Courier New'; ctx.textAlign='right'; ctx.fillText(val,W-22,y+14);
+      ctx.strokeStyle='rgba(0,70,130,.14)'; ctx.lineWidth=1;
+      ctx.beginPath(); ctx.moveTo(14,y+22); ctx.lineTo(W-14,y+22); ctx.stroke();
+      ctx.textAlign='left';
+    });
+
+    const logY=52+rows.length*50+8;
+    this._panelHeader(ctx,W,'TRADE LOG',logY+12,'rgba(0,180,255,.7)');
+    this.tradeLog.slice(0,7).forEach((t,i)=>{
+      const col=t.side==='BUY'?'#00ffaa':'#ff3d6b';
+      const y=logY+30+i*18;
+      ctx.fillStyle=col; ctx.font='bold 8.5px Courier New'; ctx.textAlign='left';
+      ctx.fillText(`${t.side} ${t.qty}×${t.sym}`,18,y);
+      ctx.fillStyle='rgba(120,160,210,.65)'; ctx.textAlign='right';
+      ctx.fillText(`${t.cur}${fmtP(t.price,t.price>99)}`,W-18,y);
+      ctx.textAlign='left';
+    });
+    if(!this.tradeLog.length){
+      ctx.fillStyle='rgba(70,110,180,.32)'; ctx.font='9px Courier New'; ctx.textAlign='center';
+      ctx.fillText('No trades yet — press BUY to start',W/2,logY+44);
+    }
+    this.panels.portfolio.tex.needsUpdate=true;
+  }
+
+  _drawAI(){
+    const {ctx,W,H}=this.panels.ai;
+    this._panelBg(ctx,W,H,'rgba(0,180,255,.38)');
+    this._panelHeader(ctx,W,'◈ ARIA AI ADVISOR');
+
+    const sc=this.speaking?'#00ffaa':'rgba(0,180,255,.55)';
+    const st=this.speaking?'◉ SPEAKING NOW':'◎ READY · '+STOCKS[this.curSym]?.ex;
+    ctx.textAlign='center'; ctx.fillStyle=sc; ctx.font='8.5px Courier New';
+    if(this.speaking){ctx.shadowColor='#00ffaa';ctx.shadowBlur=10;}
+    ctx.fillText(st,W/2,52); ctx.shadowBlur=0;
+
+    ctx.fillStyle='rgba(0,15,45,.52)'; ctx.fillRect(14,62,W-28,H-128);
+    ctx.strokeStyle='rgba(0,80,180,.22)'; ctx.lineWidth=1; ctx.strokeRect(14,62,W-28,H-128);
+    ctx.fillStyle='rgba(145,195,255,.92)'; ctx.font='11px Courier New'; ctx.textAlign='left';
+    const lines=this.aiMsg.match(/.{1,30}/g)||[];
+    lines.slice(0,22).forEach((ln,i)=>ctx.fillText(ln,22,80+i*19));
+
+    const sym=this.curSym, price=dispPrices[sym], b=STOCKS[sym]?.base||price;
+    const rsi=Math.round(40+Math.sin(this.tick*.04)*16+Math.random()*6);
+    const macd=((Math.sin(this.tick*.05))*1.1).toFixed(2);
+    const chg=((price-b)/b*100);
+    const metrics=[['RSI',rsi,rsi>70?'#ff5577':rsi<35?'#00ffaa':'#00c8ff'],['MACD',macd,macd>0?'#00ffaa':'#ff5577'],['CHG%',`${chg.toFixed(2)}%`,chg>=0?'#00ffaa':'#ff5577'],['VOL',(volumes[sym]?.slice(-1)[0]||0).toFixed(0),'#00c8ff']];
+    const mY=H-48;
+    ctx.textAlign='center';
+    metrics.forEach(([lbl,val,col],i)=>{
+      const mx=16+(i+.5)*(W-32)/4, my=mY;
+      ctx.fillStyle='rgba(0,25,60,.68)'; ctx.fillRect(mx-26,my-16,52,34);
+      ctx.fillStyle='rgba(70,120,200,.42)'; ctx.font='8px Courier New'; ctx.fillText(lbl,mx,my);
+      ctx.fillStyle=col; ctx.font='bold 12px Courier New'; ctx.shadowColor=col; ctx.shadowBlur=6;
+      ctx.fillText(String(val),mx,my+14); ctx.shadowBlur=0; ctx.font='8px Courier New';
+    });
+    this.panels.ai.tex.needsUpdate=true;
+  }
+
+  _drawMarket(){
+    const {ctx,W,H}=this.panels.market;
+    this._panelBg(ctx,W,H,'rgba(0,160,255,.3)');
+    this._panelHeader(ctx,W,'MARKET WATCH',26);
+    const watch=['RELIANCE','TCS','INFY','HDFCBANK','SBIN','AAPL','NVDA','TSLA','GOOGL','BTC','ETH','SOL','ITC','MARUTI'];
+    const iH=(H-44)/watch.length;
+    ctx.font='9.5px Courier New';
+    watch.forEach((sym,i)=>{
+      const y=40+i*iH+iH/2;
+      const pp=dispPrices[sym]||0, b=STOCKS[sym]?.base||pp, d=(pp-b)/b*100, up=d>=0;
+      const col=up?'#00ffaa':'#ff3d6b', cur2=STOCKS[sym]?.cur||'₹';
+      if(sym===this.curSym){ctx.fillStyle='rgba(0,50,130,.32)';ctx.fillRect(8,y-iH/2+1,W-16,iH-1);}
+      ctx.fillStyle=sym===this.curSym?'#00c8ff':'rgba(110,165,235,.78)';
+      ctx.textAlign='left'; ctx.fillText(sym,14,y+3);
+      ctx.fillStyle='#ccd'; ctx.textAlign='right';
+      ctx.fillText(`${cur2}${pp>999?pp.toFixed(0):pp.toFixed(2)}`,W-68,y+3);
+      ctx.fillStyle=col; ctx.fillText(`${d>=0?'+':''}${d.toFixed(2)}%`,W-10,y+3);
+      ctx.textAlign='left';
+    });
+    this.panels.market.tex.needsUpdate=true;
+  }
+
+  _drawOrderBook(){
+    const {ctx,W,H}=this.panels.orderBook;
+    this._panelBg(ctx,W,H,'rgba(180,50,80,.28)');
+    this._panelHeader(ctx,W,'ORDER BOOK',26,'#ff5577');
+
+    const sym=this.curSym, price=dispPrices[sym]||0, cur2=STOCKS[sym]?.cur||'₹';
+    ctx.fillStyle='rgba(90,130,200,.32)'; ctx.font='7.5px Courier New'; ctx.textAlign='left';
+    ctx.fillText('PRICE',14,40); ctx.textAlign='center'; ctx.fillText('SIZE',W/2,40);
+    ctx.fillStyle='rgba(200,80,120,.5)'; ctx.textAlign='right'; ctx.fillText('SIDE',W-14,40);
+    ctx.textAlign='left';
+
+    const rows=5, rH=(H-86)/11;
+    for(let i=0;i<rows;i++){
+      const ap=price+(rows-i)*(price*.0007)+Math.random()*price*.0003;
+      const as=Math.floor(8+Math.random()*900);
+      const y=48+i*rH;
+      ctx.fillStyle=`rgba(255,40,80,${.07+(rows-i)*.022})`; ctx.fillRect(8,y,W-16,rH-1);
+      ctx.fillStyle='#ff8899'; ctx.font='8.5px Courier New'; ctx.textAlign='left';
+      ctx.fillText(`${cur2}${fmtP(ap,ap>100)}`,13,y+rH*.62);
+      ctx.textAlign='center'; ctx.fillText(as,W/2,y+rH*.62);
+      ctx.fillStyle='rgba(255,50,80,.72)'; ctx.textAlign='right'; ctx.fillText('ASK',W-13,y+rH*.62);
+    }
+    const midY=48+rows*rH;
+    ctx.fillStyle='rgba(0,0,0,.42)'; ctx.fillRect(8,midY,W-16,rH);
+    ctx.fillStyle='#00c8ff'; ctx.font='bold 11px Courier New'; ctx.textAlign='center';
+    ctx.shadowColor='#00c8ff'; ctx.shadowBlur=8;
+    ctx.fillText(`${cur2}${fmtP(price,price>100)}`,W/2,midY+rH*.7); ctx.shadowBlur=0;
+    for(let i=0;i<rows;i++){
+      const bp=price-(i+1)*(price*.0007)-Math.random()*price*.0003;
+      const bs=Math.floor(8+Math.random()*900);
+      const y=midY+rH+i*rH+1;
+      ctx.fillStyle=`rgba(0,170,80,${.07+i*.02})`; ctx.fillRect(8,y,W-16,rH-1);
+      ctx.fillStyle='#55ffaa'; ctx.font='8.5px Courier New'; ctx.textAlign='left';
+      ctx.fillText(`${cur2}${fmtP(bp,bp>100)}`,13,y+rH*.62);
+      ctx.textAlign='center'; ctx.fillText(bs,W/2,y+rH*.62);
+      ctx.fillStyle='rgba(0,200,90,.68)'; ctx.textAlign='right'; ctx.fillText('BID',W-13,y+rH*.62);
+    }
+    this.panels.orderBook.tex.needsUpdate=true;
+  }
+
+  _drawHoldings(){
+    const {ctx,W,H}=this.panels.holdings;
+    this._panelBg(ctx,W,H,'rgba(0,160,255,.28)');
+    this._panelHeader(ctx,W,'HOLDINGS',26);
+
+    const held=Object.keys(this.portfolio).filter(s=>this.portfolio[s]?.qty>0);
+    if(!held.length){
+      ctx.fillStyle='rgba(70,110,180,.32)'; ctx.font='9px Courier New'; ctx.textAlign='center';
+      ctx.fillText('No positions held',W/2,H/2-8);
+      ctx.fillStyle='rgba(50,90,160,.22)'; ctx.font='8px Courier New';
+      ctx.fillText('Press BUY to open positions',W/2,H/2+10);
+    } else {
+      ctx.font='7.5px Courier New'; ctx.textAlign='left'; ctx.fillStyle='rgba(70,120,190,.38)';
+      ['SYM','QTY','AVG','P&L'].forEach((lbl,i)=>ctx.fillText(lbl,[10,W*.28,W*.52,W*.75][i],42));
+      held.slice(0,9).forEach((sym,i)=>{
+        const {qty,avgEntry}=this.portfolio[sym];
+        const pp=dispPrices[sym], cur2=STOCKS[sym]?.cur||'₹';
+        const pnlT=(pp-avgEntry)*qty;
+        const y=56+i*28;
+        ctx.fillStyle=i%2===0?'rgba(0,15,45,.38)':'transparent'; ctx.fillRect(6,y-13,W-12,24);
+        ctx.fillStyle='#00c8ff'; ctx.font='bold 9px Courier New'; ctx.fillText(sym,10,y);
+        ctx.fillStyle='#ccd'; ctx.font='8.5px Courier New';
+        ctx.fillText(qty,W*.28,y);
+        ctx.fillText(`${cur2}${fmtP(avgEntry,avgEntry>99)}`,W*.52,y);
+        ctx.fillStyle=pnlT>=0?'#00ffaa':'#ff3d6b';
+        ctx.fillText(`${pnlT>=0?'+':''}${cur2}${Math.abs(pnlT).toFixed(0)}`,W*.75,y);
+      });
+    }
+    this.panels.holdings.tex.needsUpdate=true;
+  }
+
+  _drawVolume(){
+    const {ctx,W,H}=this.panels.volume;
+    this._panelBg(ctx,W,H,'rgba(0,160,255,.28)');
+    this._panelHeader(ctx,W,'VOLUME ANALYSIS',26);
+
+    const vols=volumes[this.curSym]||[], mx=Math.max(...vols,1);
+    const bw=(W-28)/vols.length-1, chartH=H-70;
+    vols.forEach((v,i)=>{
+      const bh=(v/mx)*chartH, bx=14+i*(bw+1), by=H-48-bh;
+      const g=ctx.createLinearGradient(bx,by,bx,by+bh);
+      g.addColorStop(0,'rgba(0,210,255,.95)'); g.addColorStop(1,'rgba(0,50,170,.18)');
+      ctx.fillStyle=g; ctx.shadowColor='#00c8ff'; ctx.shadowBlur=2;
+      ctx.fillRect(bx,by,Math.max(bw,1),bh);
+    });
+    ctx.shadowBlur=0;
+    ctx.fillStyle='rgba(0,140,255,.42)'; ctx.font='8.5px Courier New'; ctx.textAlign='left';
+    ctx.fillText(`VOL · ${this.curSym}`,14,H-30);
+    ctx.fillStyle='#00c8ff'; ctx.font='bold 11px Courier New';
+    ctx.fillText('Σ '+this.totalVolume.toLocaleString(),14,H-14);
+    this.panels.volume.tex.needsUpdate=true;
+  }
+
+  _drawTrade(){
+    const {ctx,W,H}=this.panels.trade;
+    ctx.clearRect(0,0,W,H);
+    const bg=ctx.createLinearGradient(0,0,0,H);
+    bg.addColorStop(0,'rgba(0,7,20,.97)'); bg.addColorStop(1,'rgba(0,3,12,.98)');
+    ctx.fillStyle=bg; ctx.fillRect(0,0,W,H);
+    ctx.strokeStyle='rgba(0,180,255,.3)'; ctx.lineWidth=1.5; ctx.strokeRect(2,2,W-4,H-4);
+    const col={ok:'#00ffaa',err:'#ff3d6b',info:'#00c8ff'}[this.statusType]||'#00c8ff';
+    ctx.fillStyle=col; ctx.font='11.5px Courier New'; ctx.textAlign='center';
+    ctx.shadowColor=col; ctx.shadowBlur=14;
+    ctx.fillText(this.statusMsg||'◈ SELECT STOCK · READY',W/2,H/2+5); ctx.shadowBlur=0;
+    const pp=dispPrices[this.curSym], s=STOCKS[this.curSym], d=(pp-s.base)/s.base*100;
+    ctx.fillStyle='rgba(80,130,200,.42)'; ctx.font='8.5px Courier New';
+    ctx.fillText(`${this.curSym} · ${s.cur}${pp>999?pp.toFixed(0):pp.toFixed(2)} · ${d>=0?'+':''}${d.toFixed(2)}% · ${new Date().toLocaleTimeString('en-US',{hour12:false})}`,W/2,H-11);
+    this.panels.trade.tex.needsUpdate=true;
+  }
+
+  _drawStatus(){
+    const {ctx,W,H}=this.panels.status;
+    ctx.clearRect(0,0,W,H);
+    ctx.fillStyle='rgba(0,4,16,.96)'; ctx.fillRect(0,0,W,H);
+    ctx.strokeStyle='rgba(0,150,255,.2)'; ctx.lineWidth=1; ctx.strokeRect(1,1,W-2,H-2);
+    const syms=Object.keys(STOCKS);
+    const offset=(Date.now()*.048)%(syms.length*90);
+    ctx.font='bold 10px Courier New'; ctx.textAlign='left';
+    syms.forEach((s,i)=>{
+      const x=i*90-offset;
+      [x, x+syms.length*90].filter(v=>v>-130&&v<W+25).forEach(ax=>{
+        const pp=dispPrices[s]||0, b=STOCKS[s]?.base||pp, d=(pp-b)/b*100, up=d>=0;
+        ctx.fillStyle=up?'#00ffaa':'#ff3d6b';
+        ctx.fillText(`${s} ${pp>999?pp.toFixed(0):pp.toFixed(2)}`,ax+4,H/2+4);
+      });
+    });
+    this.panels.status.tex.needsUpdate=true;
+  }
+
+  _drawStockSel(){
+    const {ctx,W,H}=this.panels.stockSel;
+    ctx.clearRect(0,0,W,H);
+    ctx.fillStyle='rgba(0,4,16,.9)'; ctx.fillRect(0,0,W,H);
+    ctx.strokeStyle='rgba(0,130,255,.18)'; ctx.lineWidth=1; ctx.strokeRect(1,1,W-2,H-2);
+    ctx.fillStyle='rgba(0,160,255,.35)'; ctx.font='8px Courier New'; ctx.textAlign='center';
+    ctx.fillText('▼ CLICK A STOCK BUTTON BELOW TO SELECT · NSE/BSE · NASDAQ · CRYPTO ▼',W/2,H/2+3);
+    this.panels.stockSel.tex.needsUpdate=true;
+  }
+
+  // ══════════════════════════════════════
+  // ARIA AVATAR
+  // ══════════════════════════════════════
+  _drawAvatar(t){
+    const {ctx,W,H}=this.avatarPanel;
+    ctx.clearRect(0,0,W,H);
+    ctx.fillStyle='rgba(1,5,18,.99)'; ctx.fillRect(0,0,W,H);
+    for(let i=0;i<W;i+=18){ctx.strokeStyle='rgba(0,70,130,.09)';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(i,0);ctx.lineTo(i,H);ctx.stroke();}
+    for(let i=0;i<H;i+=18){ctx.beginPath();ctx.moveTo(0,i);ctx.lineTo(W,i);ctx.stroke();}
+
+    const cx=W/2, cy=H*.44, pulse=Math.sin(t*2.4)*.012;
+    if(this.speaking){
+      const glowR=ctx.createRadialGradient(cx,cy,20,cx,cy,100);
+      glowR.addColorStop(0,'rgba(0,255,180,.2)'); glowR.addColorStop(1,'rgba(0,0,0,0)');
+      ctx.fillStyle=glowR; ctx.beginPath(); ctx.arc(cx,cy,100,0,Math.PI*2); ctx.fill();
+    }
+    const halo=ctx.createRadialGradient(cx,cy,18,cx,cy,88);
+    halo.addColorStop(0,this.speaking?'rgba(0,255,180,.16)':'rgba(0,180,255,.11)');
+    halo.addColorStop(1,'rgba(0,0,0,0)');
+    ctx.fillStyle=halo; ctx.beginPath(); ctx.arc(cx,cy,88,0,Math.PI*2); ctx.fill();
+
+    // Body
+    const bodyG=ctx.createLinearGradient(cx-62,cy+52,cx+62,cy+52);
+    bodyG.addColorStop(0,'rgba(0,38,108,.94)'); bodyG.addColorStop(.5,'rgba(0,26,82,.97)'); bodyG.addColorStop(1,'rgba(0,38,108,.94)');
+    ctx.fillStyle=bodyG;
+    ctx.beginPath(); ctx.moveTo(cx-62,H); ctx.lineTo(cx-50,cy+58);
+    ctx.quadraticCurveTo(cx-20,cy+54,cx,cy+57); ctx.quadraticCurveTo(cx+20,cy+54,cx+50,cy+58);
+    ctx.lineTo(cx+62,H); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle='rgba(0,200,255,.2)'; ctx.lineWidth=1.5;
+    ctx.beginPath(); ctx.moveTo(cx-32,cy+57); ctx.quadraticCurveTo(cx,cy+52,cx+32,cy+57); ctx.stroke();
+
+    // Face
+    const fG=ctx.createRadialGradient(cx-3,cy-6,4,cx,cy,44);
+    fG.addColorStop(0,'rgba(170,212,255,.24)'); fG.addColorStop(.65,'rgba(115,175,255,.14)'); fG.addColorStop(1,'rgba(55,120,215,.06)');
+    ctx.fillStyle=fG; ctx.shadowColor=this.speaking?'rgba(0,255,180,.5)':'rgba(0,175,255,.35)'; ctx.shadowBlur=14;
+    ctx.beginPath(); ctx.ellipse(cx,cy,41*(1+pulse),50*(1+pulse),0,0,Math.PI*2); ctx.fill();
+    ctx.strokeStyle='rgba(0,190,255,.22)'; ctx.lineWidth=1; ctx.stroke(); ctx.shadowBlur=0;
+
+    ctx.fillStyle='rgba(10,42,115,.9)';
+    ctx.beginPath(); ctx.ellipse(cx,cy-22,41,22,0,Math.PI,Math.PI*2); ctx.fill();
+
+    // Blink
+    this._blinkTimer=(this._blinkTimer||0)+.016;
+    if(this._blinkTimer>3+Math.random()*5){this._blinkVal=1;this._blinkTimer=0;}
+    if(this._blinkVal>0) this._blinkVal=Math.max(0,this._blinkVal-.12);
+    const eyeOpen=Math.max(0,1-this._blinkVal*5.5);
+
+    // Eyes
+    [cx-13,cx+13].forEach(ex=>{
+      const ey=cy-4;
+      ctx.shadowColor='rgba(0,200,255,.9)'; ctx.shadowBlur=12;
+      ctx.fillStyle='rgba(0,215,255,.8)';
+      ctx.beginPath(); ctx.ellipse(ex,ey,8,eyeOpen>0?5.5*eyeOpen:.4,0,0,Math.PI*2); ctx.fill();
+      ctx.shadowBlur=0;
+      ctx.fillStyle='rgba(0,80,210,.96)';
+      ctx.beginPath(); ctx.ellipse(ex,ey,5,eyeOpen>0?3.8*eyeOpen:.3,0,0,Math.PI*2); ctx.fill();
+      ctx.fillStyle='rgba(0,0,45,.99)';
+      ctx.beginPath(); ctx.ellipse(ex,ey,2.4,eyeOpen>0?2.4*eyeOpen:.25,0,0,Math.PI*2); ctx.fill();
+      ctx.fillStyle='rgba(210,248,255,.97)';
+      ctx.beginPath(); ctx.arc(ex+1.6,ey-1.1,1,0,Math.PI*2); ctx.fill();
+    });
+
+    // Eyebrows
+    ctx.strokeStyle='rgba(110,168,255,.52)'; ctx.lineWidth=1.8; ctx.lineCap='round';
+    [cx-13,cx+13].forEach(ex=>{
+      ctx.beginPath(); ctx.moveTo(ex-8,cy-15); ctx.quadraticCurveTo(ex,cy-20,ex+8,cy-15); ctx.stroke();
+    });
+
+    // Nose
+    ctx.strokeStyle='rgba(90,140,220,.2)'; ctx.lineWidth=.9;
+    ctx.beginPath(); ctx.moveTo(cx,cy-1); ctx.quadraticCurveTo(cx+3,cy+5,cx,cy+9); ctx.stroke();
+
+    // Mouth
+    this.mouthPhase+=.016;
+    this.mouthOpen=this.speaking?Math.abs(Math.sin(this.mouthPhase*9.5))*.68+.08:(this.mouthOpen||0)*.88;
+    const mo=this.mouthOpen, my2=cy+18, mw=13;
+    const lipCol=this.speaking?'rgba(0,225,170,.75)':'rgba(0,200,255,.6)';
+    ctx.strokeStyle=lipCol; ctx.lineWidth=1.8; ctx.lineCap='round';
+    ctx.beginPath(); ctx.moveTo(cx-mw,my2); ctx.quadraticCurveTo(cx,my2+3+mo*10,cx+mw,my2); ctx.stroke();
+    if(mo>.08){
+      ctx.fillStyle=`rgba(0,150,200,${mo*.45})`;
+      ctx.beginPath(); ctx.moveTo(cx-mw,my2); ctx.quadraticCurveTo(cx,my2+3+mo*10,cx+mw,my2); ctx.closePath(); ctx.fill();
+    }
+
+    // Waveform
+    const wy=H-22;
+    if(mo>.07){
+      for(let i=0;i<26;i++){
+        const bx2=cx-26*3.3+i*6.6, bh=1.5+Math.abs(Math.sin(t*9+i*.6))*14*mo;
+        ctx.fillStyle=`rgba(0,215,160,${.45+mo*.55})`; ctx.fillRect(bx2-1.4,wy-bh/2,2.8,bh);
+      }
+    } else {
+      ctx.strokeStyle='rgba(0,110,170,.3)'; ctx.lineWidth=1;
+      ctx.beginPath();
+      for(let xi=14;xi<W-14;xi++){const yi=wy+Math.sin(xi*.11+t*2)*1.5; xi===14?ctx.moveTo(xi,yi):ctx.lineTo(xi,yi);}
+      ctx.stroke();
+    }
+
+    // Scan line
+    const scanY=(cy-44)+((t*.38%1)*90);
+    ctx.strokeStyle='rgba(0,210,255,.11)'; ctx.lineWidth=1;
+    ctx.beginPath(); ctx.moveTo(cx-41,scanY); ctx.lineTo(cx+41,scanY); ctx.stroke();
+
+    ctx.fillStyle='rgba(0,20,55,.88)'; ctx.fillRect(cx-38,H-26,76,18);
+    ctx.strokeStyle='rgba(0,180,255,.28)'; ctx.lineWidth=.8; ctx.strokeRect(cx-38,H-26,76,18);
+    ctx.fillStyle=this.speaking?'rgba(0,255,180,.88)':'rgba(0,210,255,.82)';
+    ctx.font='bold 7px Courier New'; ctx.textAlign='center';
+    ctx.fillText('ARIA v4.0',cx,H-12);
+    ctx.strokeStyle='rgba(0,160,255,.18)'; ctx.lineWidth=1; ctx.strokeRect(1,1,W-2,H-2);
+    this.avatarPanel.tex.needsUpdate=true;
+  }
+
+  // ══════════════════════════════════════
+  // VR + DESKTOP CONTROLS
+  // ══════════════════════════════════════
+  buildVRControls(){
+    const cmf=new XRControllerModelFactory();
+    this.controller1=this.renderer.xr.getController(0);
+    this.controller2=this.renderer.xr.getController(1);
+    [this.controller1,this.controller2].forEach(c=>this.scene.add(c));
+    [this.renderer.xr.getControllerGrip(0),this.renderer.xr.getControllerGrip(1)].forEach(g=>{
+      g.add(cmf.createControllerModel(g)); this.scene.add(g);
+    });
+
+    const rayMat=new THREE.LineBasicMaterial({color:0x00c8ff,transparent:true,opacity:.7});
+    const makeRay=()=>new THREE.Line(
+      new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0,0,0),new THREE.Vector3(0,0,-9)]),
+      rayMat.clone()
+    );
+    this.controller1.add(makeRay()); this.controller2.add(makeRay());
+    const dot=new THREE.Mesh(new THREE.SphereGeometry(.014,8,8),new THREE.MeshBasicMaterial({color:0x00ffaa}));
+    this.controller1.add(dot.clone()); this.controller2.add(dot.clone());
+
+    this.controller1.addEventListener('selectstart',()=>this._handleVRSelect(this.controller1));
+    this.controller2.addEventListener('selectstart',()=>this._handleVRSelect(this.controller2));
+    this.controller1.addEventListener('squeezestart',()=>this._tryGrabPanel(this.controller1));
+    this.controller2.addEventListener('squeezestart',()=>this._tryGrabPanel(this.controller2));
+    this.controller1.addEventListener('squeezeend',()=>this._releasePanel());
+    this.controller2.addEventListener('squeezeend',()=>this._releasePanel());
+
+    window.addEventListener('click',e=>{
+      if(this.vrMode) return;
+      this.mouse.x=(e.clientX/window.innerWidth)*2-1;
+      this.mouse.y=-(e.clientY/window.innerHeight)*2+1;
+      this._castMouseRay(true);
+    });
+    window.addEventListener('mousemove',e=>{
+      if(this.vrMode) return;
+      this.mouse.x=(e.clientX/window.innerWidth)*2-1;
+      this.mouse.y=-(e.clientY/window.innerHeight)*2+1;
+      this._updateHover();
+    });
+  }
+
+  _handleVRSelect(ctrl){
+    const dir=new THREE.Vector3(0,0,-1).applyQuaternion(ctrl.quaternion);
+    const rc=new THREE.Raycaster(ctrl.position,dir);
+    const hits=rc.intersectObjects(this.rayTargets);
+    if(hits.length) this._handleAction(hits[0].object.userData);
+  }
+
+  _tryGrabPanel(ctrl){
+    let best=null,bestD=1.5;
+    this.panelMeshes.forEach(m=>{
+      const d=ctrl.position.distanceTo(m.position);
+      if(d<bestD){best=m;bestD=d;}
+    });
+    if(best){this.grabbedPanel=best;this.grabController=ctrl;}
+  }
+
+  _releasePanel(){this.grabbedPanel=null;this.grabController=null;}
+
+  _castMouseRay(clicked=false){
+    this.raycaster.setFromCamera(this.mouse,this.camera);
+    const hits=this.raycaster.intersectObjects(this.rayTargets);
+    if(hits.length&&clicked){
+      const obj=hits[0].object;
+      // Press animation
+      this._pressAnimation(obj);
+      this._handleAction(obj.userData);
+      this.playSound('click');
+    }
+  }
+
+  _pressAnimation(mesh){
+    if(!mesh.userData.isBtn) return;
+    const origScale=mesh.scale.clone();
+    mesh.scale.multiplyScalar(.92);
+    setTimeout(()=>mesh.scale.copy(origScale),160);
+    // Draw pressed state
+    const {can,ctx:bCtx,label,textColor,tex,sym,action}=mesh.userData;
+    if(bCtx&&label&&textColor){
+      this._drawButton(bCtx,can.width,can.height,label,textColor,false,true);
+      if(tex) tex.needsUpdate=true;
+      setTimeout(()=>{
+        this._drawButton(bCtx,can.width,can.height,label,textColor,false,false);
+        if(tex) tex.needsUpdate=true;
+      },200);
+    }
+  }
+
+  _updateHover(){
+    this.raycaster.setFromCamera(this.mouse,this.camera);
+    const hits=this.raycaster.intersectObjects(this.rayTargets);
+    const prev=this.hoveredObj;
+    this.hoveredObj=hits.length?hits[0].object:null;
+    if(this.hoveredObj!==prev){
+      if(prev?.userData?.isBtn)          this._setButtonHover(prev,false);
+      if(this.hoveredObj?.userData?.isBtn) this._setButtonHover(this.hoveredObj,true);
+      document.body.style.cursor=this.hoveredObj?'pointer':'default';
+    }
+  }
+
+  _setButtonHover(mesh,hovered){
+    const {can,ctx:bCtx,label,textColor,tex,sym,action}=mesh.userData;
+    if(!bCtx||!can) return;
+    if(action==='selectStock'&&sym) this._drawStockBtn(bCtx,can.width,can.height,sym,sym===this.curSym);
+    else if(label&&textColor) this._drawButton(bCtx,can.width,can.height,label,textColor,hovered);
+    if(tex) tex.needsUpdate=true;
+    // Scale on hover
+    mesh.scale.setScalar(hovered?1.06:1);
+  }
+
+  _handleAction({action,sym}){
+    if(action==='buy')          this.executeTrade('buy');
+    else if(action==='sell')    this.executeTrade('sell');
+    else if(action==='analyze') this.askAI();
+    else if(action==='voice')   this.toggleVoice();
+    else if(action==='selectStock'&&sym) this.selectStock(sym);
+    else if(action==='qty+') {this.qtyValue=Math.min(100,this.qtyValue+1);this._drawQty(this.qtyMesh.ctx,132,88);this.qtyMesh.tex.needsUpdate=true;}
+    else if(action==='qty-') {this.qtyValue=Math.max(1,this.qtyValue-1); this._drawQty(this.qtyMesh.ctx,132,88);this.qtyMesh.tex.needsUpdate=true;}
+  }
+
+  _onVREnter(){this.cameraRig.position.set(0,0,5);}
+
+  _initDesktopControls(){
+    this.keys={};
+    this.mouseDown=false; this.pmx=0; this.pmy=0;
+
+    window.addEventListener('keydown',e=>{
+      this.keys[e.key.toLowerCase()]=true;
+      if(e.key==='f'||e.key==='F') document.documentElement.requestFullscreen?.().catch(()=>{});
+      if(e.key==='r'||e.key==='R'){this.yaw=0;this.pitch=0;this.camX=0;this.camY=1.7;this.camZ=8;}
+      if(e.key==='Tab'){e.preventDefault();this._toggleUI();}
+    });
+    window.addEventListener('keyup',e=>this.keys[e.key.toLowerCase()]=false);
+
+    window.addEventListener('mousedown',e=>{
+      if(['BUTTON','INPUT','SELECT'].includes(e.target.tagName)) return;
+      this.mouseDown=true; this.pmx=e.clientX; this.pmy=e.clientY;
+    });
+    window.addEventListener('mouseup',()=>this.mouseDown=false);
+    window.addEventListener('mousemove',e=>{
+      if(!this.mouseDown) return;
+      this.yaw  -=(e.clientX-this.pmx)*.0028;
+      this.pitch=Math.max(-1.2,Math.min(.7,this.pitch-(e.clientY-this.pmy)*.0028));
+      this.pmx=e.clientX; this.pmy=e.clientY;
+    });
+    window.addEventListener('wheel',e=>{
+      this.camera.fov=Math.max(22,Math.min(105,this.camera.fov+e.deltaY*.025));
+      this.camera.updateProjectionMatrix();
+    },{passive:true});
+
+    let tx=0,ty=0;
+    window.addEventListener('touchstart',e=>{if(e.touches.length===1){tx=e.touches[0].clientX;ty=e.touches[0].clientY;}});
+    window.addEventListener('touchmove',e=>{
+      if(e.touches.length!==1) return;
+      this.yaw-=(e.touches[0].clientX-tx)*.004;
+      this.pitch=Math.max(-1.2,Math.min(.7,this.pitch-(e.touches[0].clientY-ty)*.004));
+      tx=e.touches[0].clientX; ty=e.touches[0].clientY;
+    });
+  }
+
+  _toggleUI(){Object.values(this.panels).forEach(p=>{if(p.mesh)p.mesh.visible=!p.mesh.visible;});}
+
+  _updateCameraDesktop(){
+    if(this.vrMode) return;
+    const sp=this.keys['shift']?.18:.07;
+    const fwd=new THREE.Vector3(-Math.sin(this.yaw),0,-Math.cos(this.yaw));
+    const rt =new THREE.Vector3(fwd.z,0,-fwd.x);
+    if(this.keys['w']||this.keys['arrowup']   ){this.camX+=fwd.x*sp;this.camZ+=fwd.z*sp;}
+    if(this.keys['s']||this.keys['arrowdown'] ){this.camX-=fwd.x*sp;this.camZ-=fwd.z*sp;}
+    if(this.keys['a']||this.keys['arrowleft'] ){this.camX-=rt.x*sp; this.camZ-=rt.z*sp;}
+    if(this.keys['d']||this.keys['arrowright']){this.camX+=rt.x*sp; this.camZ+=rt.z*sp;}
+    if(this.keys['q']||this.keys[' '])          this.camY+=sp;
+    if(this.keys['e']||this.keys['c'])          this.camY-=sp;
+    this.camY=Math.max(.3,Math.min(24,this.camY));
+    this.cameraRig.position.set(this.camX,0,0);
+    this.camera.position.set(0,this.camY,this.camZ);
+    this.camera.rotation.order='YXZ';
+    this.camera.rotation.y=this.yaw;
+    this.camera.rotation.x=this.pitch;
+  }
+
+  _handleGamepad(){
+    const gps=navigator.getGamepads?.()??[];
+    for(const gp of gps){
+      if(!gp) continue;
+      const sp=.07;
+      const fwd=new THREE.Vector3(-Math.sin(this.yaw),0,-Math.cos(this.yaw));
+      const rt =new THREE.Vector3(fwd.z,0,-fwd.x);
+      if(Math.abs(gp.axes[0])>.15){this.camX+=rt.x*gp.axes[0]*sp;this.camZ+=rt.z*gp.axes[0]*sp;}
+      if(Math.abs(gp.axes[1])>.15){this.camX+=fwd.x*(-gp.axes[1])*sp;this.camZ+=fwd.z*(-gp.axes[1])*sp;}
+      if(Math.abs(gp.axes[2])>.15) this.yaw-=gp.axes[2]*.04;
+      if(Math.abs(gp.axes[3])>.15) this.pitch=Math.max(-1.2,Math.min(.7,this.pitch-gp.axes[3]*.04));
+      if(gp.buttons[0]?.pressed) this.executeTrade('buy');
+      if(gp.buttons[1]?.pressed) this.executeTrade('sell');
+      if(gp.buttons[3]?.pressed) this.askAI();
+    }
+  }
+
+  // ══════════════════════════════════════
+  // MARKET ENGINE
+  // ══════════════════════════════════════
+  updateMarket(){
+    Object.keys(STOCKS).forEach(s=>{
+      const v=STOCKS[s].ex==='CRYPTO'?.011:STOCKS[s].ex==='NASDAQ'?.0042:.0048;
+      const trend=Math.sin(this.tick*.018+Object.keys(STOCKS).indexOf(s)*.7)*.0006;
+      const mr=(STOCKS[s].base-rawPrices[s])*.0006;
+      const noise=(Math.random()-.498)*rawPrices[s]*v;
+      rawPrices[s]=Math.max(rawPrices[s]*.5,rawPrices[s]+noise+mr+rawPrices[s]*trend);
+      history[s].push(rawPrices[s]);
+      if(history[s].length>80) history[s].shift();
+      const vol=Math.random()*(STOCKS[s].ex==='CRYPTO'?5000:1200)+60;
+      volumes[s].push(vol); if(volumes[s].length>35) volumes[s].shift();
+      this.totalVolume=Math.floor(this.totalVolume+vol*.0001);
+    });
+    this._priceDelta=rawPrices[this.curSym]-(dispPrices[this.curSym]||rawPrices[this.curSym]);
+  }
+
+  _lerpPrices(){
+    Object.keys(rawPrices).forEach(s=>{
+      dispPrices[s]+=(rawPrices[s]-dispPrices[s])*.06;
+    });
+  }
+
+  // ══════════════════════════════════════
+  // TRADE EXECUTION — with validation + toast
+  // ══════════════════════════════════════
+  selectStock(sym){
+    if(!STOCKS[sym]) return;
+    this.curSym=sym;
+    this.statusMsg=`${sym} · ${STOCKS[sym].ex} · ${STOCKS[sym].n}`;
+    this.statusType='info';
+    this.stockBtns.forEach(btn=>{
+      if(btn.userData.sym){
+        this._drawStockBtn(btn.userData.ctx,btn.userData.can.width,btn.userData.can.height,btn.userData.sym,btn.userData.sym===sym);
+        btn.userData.tex.needsUpdate=true;
+      }
+    });
+  }
+
+  executeTrade(side){
+    const qty=this.qtyValue, price=dispPrices[this.curSym];
+    const s=STOCKS[this.curSym], cur2=s?.cur||'₹', cost=price*qty;
+
+    if(side==='buy'){
+      // Balance validation
+      if(this.balance<cost){
+        const shortage=cost-this.balance;
+        this.setStatus(`INSUFFICIENT FUNDS — Need ${cur2}${fmt(Math.round(cost))} · Short ${cur2}${fmt(Math.round(shortage))}`,'err');
+        this.playSound('error');
+        showToast({icon:'✗',title:'TRADE REJECTED',msg:`Need ${cur2}${fmt(Math.round(cost))}`,sub:`Balance: ${cur2}${fmt(Math.round(this.balance))}`,isError:true});
+        this._flashOrb(0xff3d6b); return;
+      }
+      if(!this.portfolio[this.curSym]) this.portfolio[this.curSym]={qty:0,avgEntry:0};
+      const prev=this.portfolio[this.curSym].qty*this.portfolio[this.curSym].avgEntry;
+      this.portfolio[this.curSym].qty+=qty;
+      this.portfolio[this.curSym].avgEntry=(prev+cost)/this.portfolio[this.curSym].qty;
+      this.balance-=cost;
+      this.totalTrades++;
+      this.tradeLog.unshift({side:'BUY',sym:this.curSym,qty,price,cur:cur2});
+      if(this.tradeLog.length>14) this.tradeLog.pop();
+      const msg=`BOUGHT ${qty}×${this.curSym} @ ${cur2}${fmtP(price,price>99)}`;
+      this.setStatus('◉ '+msg,'ok');
+      this.playSound('buy');
+      this._flashOrb(0x00ffaa);
+      this._burstParticles(true);
+      showToast({icon:'▲',title:'ORDER FILLED',msg:`${qty} × ${this.curSym}`,sub:`Cost: ${cur2}${fmt(Math.round(cost))} · Balance: ${cur2}${fmt(Math.round(this.balance))}`});
+    } else {
+      // Holdings validation
+      const held=this.portfolio[this.curSym]?.qty||0;
+      if(held<qty){
+        this.setStatus(`INSUFFICIENT HOLDINGS — Have ${held} shares, trying to sell ${qty}`,'err');
+        this.playSound('error');
+        showToast({icon:'✗',title:'TRADE REJECTED',msg:`Only ${held} shares held`,sub:`Reduce quantity to ${held} or less`,isError:true});
+        this._flashOrb(0xff3d6b); return;
+      }
+      const avg=this.portfolio[this.curSym].avgEntry;
+      const pnlT=(price-avg)*qty;
+      this.portfolio[this.curSym].qty-=qty;
+      if(this.portfolio[this.curSym].qty===0) delete this.portfolio[this.curSym];
+      this.balance+=price*qty;
+      this.totalTrades++;
+      this.tradeLog.unshift({side:'SELL',sym:this.curSym,qty,price,cur:cur2,pnl:pnlT});
+      if(this.tradeLog.length>14) this.tradeLog.pop();
+      const pnlStr=`P&L: ${pnlT>=0?'+':''}${cur2}${Math.abs(pnlT).toFixed(0)}`;
+      this.setStatus(`◉ SOLD ${qty}×${this.curSym} @ ${cur2}${fmtP(price,price>99)} · ${pnlStr}`,pnlT>=0?'ok':'err');
+      this.playSound('sell');
+      this._flashOrb(pnlT>=0?0x00ffaa:0xff3d6b);
+      this._burstParticles(pnlT>=0);
+      showToast({
+        icon:pnlT>=0?'▼':'▼',
+        title:'ORDER FILLED',
+        msg:`SOLD ${qty} × ${this.curSym}`,
+        sub:`${pnlStr} · Cash: ${cur2}${fmt(Math.round(this.balance))}`,
+        isError:pnlT<0
+      });
+    }
+  }
+
+  setStatus(msg,type){
+    this.statusMsg=msg; this.statusType=type;
+    setTimeout(()=>{this.statusMsg=`◈ ${this.curSym} · READY · ${STOCKS[this.curSym]?.ex}`;this.statusType='info';},4000);
+  }
+
+  _flashOrb(col){
+    const orig=0x00ffcc;
+    this.orbCore.material.emissive.setHex(col);
+    this.orbCore.material.color.setHex(col);
+    this.orbGlow.color.setHex(col);
+    this.orbLight.color.setHex(col);
+    this.orbLight.intensity=20;
+    setTimeout(()=>{
+      this.orbCore.material.emissive.setHex(orig);
+      this.orbCore.material.color.setHex(orig);
+      this.orbGlow.color.setHex(orig);
+      this.orbLight.color.setHex(0x00ffcc);
+      this.orbLight.intensity=8;
+    },700);
+  }
+
+  _burstParticles(positive){
+    const n=Math.min(100,this.PC);
+    for(let i=0;i<n;i++){
+      this.pCol[i*3]=positive?0:1; this.pCol[i*3+1]=positive?1:.22; this.pCol[i*3+2]=positive?.67:.35;
+    }
+    this.pGeo.attributes.color.needsUpdate=true;
+  }
+
+  _getPortfolioValue(){
+    return Object.keys(this.portfolio).reduce((a,s)=>a+(this.portfolio[s]?.qty||0)*dispPrices[s],0);
+  }
+
+  // ══════════════════════════════════════
+  // AI ADVISOR
+  // ══════════════════════════════════════
+  async askAI(){
+    this.aiMsg=`Analyzing ${this.curSym} — fetching market data and generating insight...`;
+    this.setStatus('◉ ARIA PROCESSING · PLEASE WAIT','info');
+    this.speaking=true;
+
+    const price=dispPrices[this.curSym], delta=this._priceDelta||0;
+    const s=STOCKS[this.curSym], cur2=s?.cur||'₹';
+    const mktVal=this._getPortfolioValue(), pnl=this.balance+mktVal-this.capital;
+    const h=history[this.curSym]||[];
+    const chg5=h.length>5?((h[h.length-1]-h[h.length-5])/h[h.length-5]*100).toFixed(2):'0';
+
+    const prompt=`Stock: ${this.curSym} (${s?.n}) on ${s?.ex}. Price: ${cur2}${price.toFixed(2)}, ${chg5}% over 5 periods. Delta: ${delta>=0?'+':''}${cur2}${delta.toFixed(2)}. Position: ${this.portfolio[this.curSym]?.qty||0} shares @ avg ${cur2}${(this.portfolio[this.curSym]?.avgEntry||0).toFixed(2)}. Cash: ${cur2}${this.balance.toFixed(0)}. P&L: ${pnl>=0?'+':''}${cur2}${pnl.toFixed(0)}. Sector: ${s?.sector}. Give a sharp, data-driven 2-sentence trading recommendation with entry/exit levels.`;
+
+    try {
+      if(this.apiKey){
+        const res=await fetch('https://api.groq.com/openai/v1/chat/completions',{
+          method:'POST',
+          headers:{'Content-Type':'application/json','Authorization':'Bearer '+this.apiKey},
+          body:JSON.stringify({
+            model:this.aiModel,
+            messages:[
+              {role:'system',content:'You are ARIA, a sharp AI financial advisor in NEXUS v4.0, a futuristic VR trading terminal. Specialize in Indian equity (NSE/BSE) and global markets. Give data-driven, precise 2-sentence recommendations with specific price targets. Use ₹ for Indian, $ for US/crypto. No disclaimers, no hedging. Bold and decisive.'},
+              {role:'user',content:prompt}
+            ],
+            max_tokens:200,temperature:.68
+          })
+        });
+        if(!res.ok) throw new Error('API fail');
+        const data=await res.json();
+        this.aiMsg=data.choices?.[0]?.message?.content||this._localAdvisor();
+      } else {
+        await sleep(800); // Simulate processing
+        this.aiMsg=this._localAdvisor();
+      }
+    } catch(e){ this.aiMsg=this._localAdvisor(); }
+
+    this.setStatus('◉ ARIA ANALYSIS COMPLETE','ok');
+    this._speakText(this.aiMsg);
+    this.playSound('notify');
+    setTimeout(()=>{this.speaking=false;},5000);
+  }
+
+  _localAdvisor(){
+    const sym=this.curSym, s=STOCKS[sym];
+    const price=dispPrices[sym], b=s?.base||price, cur2=s?.cur||'₹';
+    const pct=((price-b)/b*100).toFixed(1);
+    const qty=this.portfolio[sym]?.qty||0, avg=this.portfolio[sym]?.avgEntry||0;
+    const posStr=qty>0?` Position: ${qty}@${cur2}${avg.toFixed(0)}, open P&L ${cur2}${((price-avg)*qty).toFixed(0)}.`:'';
+    const tp=(price*1.04).toFixed(price>100?0:2), sl=(price*.97).toFixed(price>100?0:2);
+    if(price>b*1.1) return `${sym} at ${cur2}${fmtP(price,price>999)} is ${pct}% above fair value on ${s.ex} — distribution signals visible, overbought on near-term indicators. Consider reducing exposure; target exit at ${cur2}${tp}, stop at ${cur2}${sl}.${posStr}`;
+    if(price<b*.92) return `${sym} at ${cur2}${fmtP(price,price>999)} has corrected ${Math.abs(pct)}% on ${s.ex} — strong accumulation zone with improving risk/reward. Systematic buying recommended; first target ${cur2}${tp}, stop at ${cur2}${sl}.${posStr}`;
+    if(this._priceDelta>0) return `${sym} showing positive momentum at ${cur2}${fmtP(price,price>999)} on ${s.ex} — trend intact with volume confirmation. Scale in with trailing stop at ${cur2}${sl}; target ${cur2}${tp} within near term.${posStr}`;
+    return `${sym} at ${cur2}${fmtP(price,price>999)} in consolidation on ${s.ex} — hold and watch for breakout above ${cur2}${(price*1.02).toFixed(price>100?0:2)} with volume. Stop at ${cur2}${sl}.${posStr}`;
+  }
+
+  _speakText(text){
+    if(!('speechSynthesis' in window)) return;
+    speechSynthesis.cancel();
+    const u=new SpeechSynthesisUtterance(text.substring(0,240));
+    u.rate=.93; u.pitch=1.12; u.volume=.85;
+    const vs=speechSynthesis.getVoices();
+    const pref=vs.find(v=>v.name.includes('Samantha')||v.name.includes('Zira')||v.name.toLowerCase().includes('female'));
+    if(pref) u.voice=pref;
+    u.onstart=()=>{this.speaking=true;};
+    u.onend=()=>{this.speaking=false;};
+    speechSynthesis.speak(u);
+  }
+
+  ariaSpeak(text){this.aiMsg=text;this._speakText(text);}
+
+  toggleVoice(){
+    if(!('SpeechRecognition' in window||'webkitSpeechRecognition' in window)){
+      this.setStatus('VOICE NOT SUPPORTED IN THIS BROWSER','err'); return;
+    }
+    if(this.voiceActive){
+      this.voiceActive=false; try{this.recog?.stop();}catch(e){}
+      this.setStatus('◎ VOICE INPUT DISABLED','info'); return;
+    }
+    this.voiceActive=true;
+    this.setStatus('◉ VOICE ACTIVE — SPEAK NOW','ok');
+    const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+    this.recog=new SR(); this.recog.continuous=true; this.recog.interimResults=false;
+    this.recog.onresult=e=>{
+      const txt=e.results[e.results.length-1][0].transcript.toLowerCase();
+      if(txt.includes('buy'))       this.executeTrade('buy');
+      else if(txt.includes('sell')) this.executeTrade('sell');
+      else if(txt.includes('analy')||txt.includes('advise')) this.askAI();
+      else {const s=Object.keys(STOCKS).find(k=>txt.includes(k.toLowerCase()));if(s)this.selectStock(s);}
+    };
+    this.recog.onerror=()=>{this.voiceActive=false;};
+    try{this.recog.start();}catch(e){}
+  }
+
+  // ══════════════════════════════════════
+  // REDRAW ALL
+  // ══════════════════════════════════════
+  _redrawAll(){
+    this._drawMainChart(); this._drawPortfolio(); this._drawAI();
+    this._drawMarket();    this._drawOrderBook(); this._drawHoldings();
+    this._drawVolume();    this._drawTrade();     this._drawStatus();
+    this._drawStockSel();
+  }
+
+  // ══════════════════════════════════════
+  // ANIMATION LOOP
+  // ══════════════════════════════════════
+  startLoops(){
+    this._marketInterval=setInterval(()=>this.updateMarket(),500);
+    this.renderer.setAnimationLoop(t=>this._animate(t));
+  }
+
+  _animate(timestamp){
+    const s=timestamp*.001;
+    this.tick++;
+
+    this._updateCameraDesktop();
+    this._handleGamepad();
+    this._lerpPrices();
+    this._updatePanelFocus();
+
+    // Panel grab movement
+    if(this.grabbedPanel&&this.grabController){
+      this.grabbedPanel.position.copy(this.grabController.position)
+        .add(new THREE.Vector3(0,.15,-.5).applyQuaternion(this.grabController.quaternion));
+      this.grabbedPanel.quaternion.copy(this.grabController.quaternion);
+    }
+
+    // Orb animation
+    this.orbCore.rotation.y  = s*.85;
+    this.orbCore.rotation.x  = Math.sin(s*.5)*.26;
+    this.orbWire.rotation.y  = -s*.55; this.orbWire.rotation.z = s*.38;
+    this.orbOuter.rotation.x = s*.18;  this.orbOuter.rotation.y = s*.14;
+    this.orbGroup.scale.setScalar(1+Math.sin(s*3.2)*.055);
+    this.orbGroup.position.y = 2.2+Math.sin(s*.85)*.11;
+    this.orbGlow.intensity   = 5+Math.sin(s*4.5)*2;
+    this.orbLight.intensity  = (this.speaking?10:7)+Math.sin(s*1.1)*2;
+    this.orbHalo.material.opacity=.2+Math.sin(s*2)*.15;
+
+    // Data ring bars
+    this.ringBars.forEach(({mesh,phase},i)=>{
+      const newH=.2+Math.abs(Math.sin(s*.52+phase+i*.21))*5;
+      mesh.scale.y+=(newH-mesh.scale.y)*.04;
+      mesh.position.y=mesh.scale.y/2+.3;
+      mesh.material.emissiveIntensity=.5+Math.abs(Math.sin(s+phase))*.8;
+    });
+
+    // Particles
+    for(let i=0;i<this.PC;i++){
+      this.pPos[i*3]  +=this.pVel[i*3];
+      this.pPos[i*3+1]+=this.pVel[i*3+1];
+      this.pPos[i*3+2]+=this.pVel[i*3+2];
+      if(this.pPos[i*3+1]<0){
+        this.pPos[i*3+1]=22;
+        this.pPos[i*3]  =(Math.random()-.5)*80;
+        this.pPos[i*3+2]=(Math.random()-.5)*80-10;
+      }
+    }
+    this.pGeo.attributes.position.needsUpdate=true;
+
+    // Globe
+    this.globeGroup.rotation.y=s*.1;
+    this.globeGroup.position.y=5+Math.sin(s*.3)*.12;
+
+    // Accent lights
+    this.accLights.forEach((l,i)=>l.intensity=3.5+Math.sin(s*.75+i*1.1)*2);
+    this.hubLight.intensity=18+Math.sin(s*.4)*4;
+
+    // Avatar ring
+    if(this.avatarRing){
+      this.avatarRing.material.opacity=this.speaking?.5+Math.sin(s*8)*.3:.45;
+      this.avatarRing.rotation.z=s*.4;
+    }
+
+    // Avatar — every frame
+    this._drawAvatar(s);
+
+    // Staggered panel redraws (performance)
+    if(this.tick%2===0)  this._drawMainChart();
+    if(this.tick%3===0)  this._drawPortfolio();
+    if(this.tick%3===1)  this._drawAI();
+    if(this.tick%4===0)  this._drawMarket();
+    if(this.tick%4===1)  this._drawOrderBook();
+    if(this.tick%5===0)  {this._drawHoldings(); this._drawVolume();}
+    if(this.tick%2===1)  {this._drawStatus(); this._drawTrade();}
+    if(this.tick%50===0) this._drawStockSel();
+
+    this.renderer.render(this.scene,this.camera);
+  }
+}
+</script>
+</body>
+</html>
